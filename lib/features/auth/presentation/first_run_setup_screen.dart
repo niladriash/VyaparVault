@@ -56,7 +56,13 @@ class _FirstRunSetupScreenState extends ConsumerState<FirstRunSetupScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Icon(Icons.shield_outlined, size: 40, color: colors.primary),
+                  Center(
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      width: 56,
+                      height: 56,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Create Master Password',

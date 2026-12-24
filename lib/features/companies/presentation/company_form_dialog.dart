@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/indian_states.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/structured_address_fields.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/repositories/company_repo.dart';
+import '../../../services/location/pincode_lookup_service.dart';
 import '../../workspace/application/smtp_secret_store.dart';
 import '../../workspace/application/workspace_providers.dart';
 
@@ -30,6 +32,8 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _addressCtrl;
+  late final TextEditingController _cityCtrl;
+  late final TextEditingController _pincodeCtrl;
   late String _stateCode;
   late final TextEditingController _gstinCtrl;
   late final TextEditingController _panCtrl;
@@ -56,8 +60,13 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
   void initState() {
     super.initState();
     final CompanyRecord? c = widget.existing;
+    final StructuredAddress parsedAddr = StructuredAddress.parse(
+      c?.address ?? '',
+    );
     _nameCtrl = TextEditingController(text: c?.name ?? '');
-    _addressCtrl = TextEditingController(text: c?.address ?? '');
+    _addressCtrl = TextEditingController(text: parsedAddr.street);
+    _cityCtrl = TextEditingController(text: parsedAddr.city);
+    _pincodeCtrl = TextEditingController(text: parsedAddr.pincode);
     _stateCode = c?.stateCode ?? '19';
     _gstinCtrl = TextEditingController(text: c?.gstin ?? '');
     _panCtrl = TextEditingController(text: c?.pan ?? '');
@@ -87,6 +96,8 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
   void dispose() {
     _nameCtrl.dispose();
     _addressCtrl.dispose();
+    _cityCtrl.dispose();
+    _pincodeCtrl.dispose();
     _gstinCtrl.dispose();
     _panCtrl.dispose();
     _phoneCtrl.dispose();
@@ -123,13 +134,19 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
     final int smtpPort = int.tryParse(_smtpPortCtrl.text.trim()) ?? 587;
     final SmtpSecretStore secretStore = ref.read(smtpSecretStoreProvider);
 
+    final String formattedAddress = StructuredAddress(
+      street: _addressCtrl.text,
+      city: _cityCtrl.text,
+      pincode: _pincodeCtrl.text,
+    ).format();
+
     try {
       final CompanyRecord saved;
       final CompanyRecord? existing = widget.existing;
       if (existing == null) {
         saved = await repo.create(
           name: _nameCtrl.text.trim(),
-          address: _addressCtrl.text.trim(),
+          address: formattedAddress,
           stateName: stateInfo.name,
           stateCode: stateInfo.code,
           gstin: _gstinCtrl.text.trim().toUpperCase(),
@@ -159,7 +176,7 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
             syncVersion: existing.syncVersion,
             originDeviceId: existing.originDeviceId,
             name: _nameCtrl.text.trim(),
-            address: _addressCtrl.text.trim(),
+            address: formattedAddress,
             stateName: stateInfo.name,
             stateCode: stateInfo.code,
             gstin: _gstinCtrl.text.trim().toUpperCase(),
@@ -224,33 +241,13 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
                   validator: _required,
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
-                  controller: _addressCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Address *'),
-                  validator: _required,
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _stateCode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'State'),
-                  items: IndianStates.active
-                      .map(
-                        (IndianState s) => DropdownMenuItem<String>(
-                          value: s.code,
-                          child: Text(
-                            '${s.code} - ${s.name}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(growable: false),
-                  onChanged: (String? v) {
-                    if (v != null) {
-                      setState(() => _stateCode = v);
-                    }
-                  },
+                StructuredAddressFields(
+                  streetController: _addressCtrl,
+                  cityController: _cityCtrl,
+                  pincodeController: _pincodeCtrl,
+                  stateCode: _stateCode,
+                  onStateChanged: (String code) =>
+                      setState(() => _stateCode = code),
                 ),
                 const SizedBox(height: 10),
                 Row(

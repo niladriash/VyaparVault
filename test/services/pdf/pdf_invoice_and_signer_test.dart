@@ -163,6 +163,79 @@ void main() {
     expect(text, contains('PARTNER'));
   });
 
+  test('PdfInvoiceBuilder renders very long receiver and consignee names in full', () async {
+    const String longReceiverName =
+        'Eastern Railway Heavy Mechanical & Electrical Engineering Stores Directorate Headquarters Division';
+    const String longConsigneeName =
+        'Senior Materials Manager Diesel Locomotive Maintenance Workshop Jamalpur Eastern Railway Complex';
+
+    final InvoiceRecord invoice = InvoiceRecord(
+      id: 'inv-long',
+      updatedAtUtc: 1,
+      syncVersion: 1,
+      originDeviceId: 'dev-1',
+      companyId: 'co-1',
+      invNo: 'SI/ER/26-27/0099',
+      invDate: '24.12.2026',
+      placeOfSupply: '10',
+      receiverId: 'r-1',
+      receiverSnapshotJson: jsonEncode(<String, Object?>{
+        'name': longReceiverName,
+        'address': '17 Netaji Subhas Road\nKolkata - 700001',
+        'state_name': 'West Bengal',
+        'state_code': '19',
+        'gstin': '19REC00000001Z1',
+      }),
+      consigneeId: 'c-1',
+      consigneeSnapshotJson: jsonEncode(<String, Object?>{
+        'name': longConsigneeName,
+        'address': 'Jamalpur Workshop Main Gate\nMunger - 811214',
+        'state_name': 'Bihar',
+        'state_code': '10',
+        'gstin': '10CON00000001Z1',
+      }),
+      sellerSnapshotJson: jsonEncode(<String, Object?>{
+        'name': 'SAMPLE INDUSTRIES',
+        'address': 'Howrah - 711101',
+        'state_name': 'West Bengal',
+        'state_code': '19',
+        'gstin': '19ABCDE1234F1Z5',
+        'pan': 'ABCDE1234F',
+        'phone': '9876543210',
+        'email': 'billing@sample.example',
+        'bank_name': 'SBI',
+        'branch_name': 'Main',
+        'account_no': '123',
+        'ifsc': 'SBIN0001234',
+        'micr': '700002001',
+        'signatory_title': 'PARTNER',
+        'declaration': 'Actual price declared.',
+      }),
+      grossPaise: 10000,
+      fwdMode: 'FLAT',
+      taxablePaise: 10000,
+      taxType: 'IGST',
+      gstBps: 1800,
+      igstPaise: 1800,
+      netPaise: 11800,
+    );
+
+    final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
+      invoice: invoice,
+      items: const <InvoiceItemRecord>[],
+    );
+    final PdfDocument parsed = PdfDocument(inputBytes: built.bytes);
+    final String text = PdfTextExtractor(parsed)
+        .extractText()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    parsed.dispose();
+
+    expect(text, contains(longReceiverName));
+    expect(text, contains(longConsigneeName));
+    expect(text, contains('700001'));
+    expect(text, contains('811214'));
+  });
+
   test('DscExternalPdfSigner hashes payload to 32-byte SHA-256 and delegates', () async {
     final _FakeDscProvider fakeDsc = _FakeDscProvider();
     final DscCertificate cert = DscCertificate(

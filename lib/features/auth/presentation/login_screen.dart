@@ -50,7 +50,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Icon(Icons.lock_outline, size: 40, color: colors.primary),
+                  Center(
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      width: 56,
+                      height: 56,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Unlock Workspace',

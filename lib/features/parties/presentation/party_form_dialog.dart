@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/indian_states.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/structured_address_fields.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/party_record.dart';
 import '../../../data/repositories/party_repo.dart';
+import '../../../services/location/pincode_lookup_service.dart';
 import '../../workspace/application/workspace_providers.dart';
 
 /// Modal form dialog for creating or editing a Receiver / Consignee party.
@@ -32,6 +34,8 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
   late bool _isShared;
   late final TextEditingController _nameCtrl;
   late final TextEditingController _addressCtrl;
+  late final TextEditingController _cityCtrl;
+  late final TextEditingController _pincodeCtrl;
   late String _stateCode;
   late String _posCode;
   late final TextEditingController _gstinCtrl;
@@ -44,10 +48,15 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
   void initState() {
     super.initState();
     final PartyRecord? p = widget.existing;
+    final StructuredAddress parsedAddr = StructuredAddress.parse(
+      p?.address ?? '',
+    );
     _role = p?.role ?? PartyRole.consignee;
     _isShared = p != null && p.companyId == null;
     _nameCtrl = TextEditingController(text: p?.name ?? '');
-    _addressCtrl = TextEditingController(text: p?.address ?? '');
+    _addressCtrl = TextEditingController(text: parsedAddr.street);
+    _cityCtrl = TextEditingController(text: parsedAddr.city);
+    _pincodeCtrl = TextEditingController(text: parsedAddr.pincode);
     _stateCode = p?.stateCode ?? widget.activeCompany.stateCode;
     _posCode = p?.defaultPos ?? _stateCode;
     _gstinCtrl = TextEditingController(text: p?.gstin ?? '');
@@ -60,6 +69,8 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
   void dispose() {
     _nameCtrl.dispose();
     _addressCtrl.dispose();
+    _cityCtrl.dispose();
+    _pincodeCtrl.dispose();
     _gstinCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
@@ -82,6 +93,12 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
         ? null
         : _defaultReceiverId;
 
+    final String formattedAddress = StructuredAddress(
+      street: _addressCtrl.text,
+      city: _cityCtrl.text,
+      pincode: _pincodeCtrl.text,
+    ).format();
+
     try {
       final PartyRecord? existing = widget.existing;
       if (existing == null) {
@@ -89,7 +106,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
           companyId: scopedCompanyId,
           role: _role,
           name: _nameCtrl.text.trim(),
-          address: _addressCtrl.text.trim(),
+          address: formattedAddress,
           stateName: stateInfo.name,
           stateCode: stateInfo.code,
           gstin: _gstinCtrl.text.trim().toUpperCase(),
@@ -108,7 +125,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
             companyId: scopedCompanyId,
             role: _role,
             name: _nameCtrl.text.trim(),
-            address: _addressCtrl.text.trim(),
+            address: formattedAddress,
             stateName: stateInfo.name,
             stateCode: stateInfo.code,
             gstin: _gstinCtrl.text.trim().toUpperCase(),
@@ -178,69 +195,40 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
                       (v ?? '').trim().isEmpty ? 'Required' : null,
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
-                  controller: _addressCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Address *'),
-                  validator: (String? v) =>
-                      (v ?? '').trim().isEmpty ? 'Required' : null,
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _stateCode,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'State'),
-                        items: IndianStates.active
-                            .map(
-                              (IndianState s) => DropdownMenuItem<String>(
-                                value: s.code,
-                                child: Text(
-                                  '${s.code} - ${s.name}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (String? v) {
-                          if (v != null) {
-                            setState(() {
-                              _stateCode = v;
-                              _posCode = v;
-                            });
-                          }
-                        },
-                      ),
+                StructuredAddressFields(
+                  streetController: _addressCtrl,
+                  cityController: _cityCtrl,
+                  pincodeController: _pincodeCtrl,
+                  stateCode: _stateCode,
+                  onStateChanged: (String v) {
+                    setState(() {
+                      _stateCode = v;
+                      _posCode = v;
+                    });
+                  },
+                  extraTrailingField: DropdownButtonFormField<String>(
+                    initialValue: _posCode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Default Place of Supply',
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _posCode,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Default Place of Supply',
-                        ),
-                        items: IndianStates.active
-                            .map(
-                              (IndianState s) => DropdownMenuItem<String>(
-                                value: s.code,
-                                child: Text(
-                                  '${s.code} - ${s.name}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(growable: false),
-                        onChanged: (String? v) {
-                          if (v != null) {
-                            setState(() => _posCode = v);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+                    items: IndianStates.active
+                        .map(
+                          (IndianState s) => DropdownMenuItem<String>(
+                            value: s.code,
+                            child: Text(
+                              '${s.code} - ${s.name}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: (String? v) {
+                      if (v != null) {
+                        setState(() => _posCode = v);
+                      }
+                    },
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextFormField(

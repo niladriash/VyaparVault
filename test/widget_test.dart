@@ -51,7 +51,8 @@ void main() {
     await tester.tap(find.text('Set Password & Continue'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Workspace unlocked.'), findsOneWidget);
+    expect(find.text('Welcome to VyaparVault'), findsOneWidget);
+    expect(find.text('Quick Setup Checklist'), findsOneWidget);
 
     // Open Security & Appearance and toggle Dark theme.
     await tester.tap(find.byTooltip('Security & Appearance'));

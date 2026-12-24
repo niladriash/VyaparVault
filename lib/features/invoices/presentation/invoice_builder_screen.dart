@@ -21,7 +21,8 @@ final class _EditableLine {
   _EditableLine({
     this.productId,
     this.isCustom = false,
-    this.orderNoDate = '',
+    this.poNo = '',
+    this.poDate = '',
     this.description = '',
     this.hsnCode = '',
     this.qtyText = '1',
@@ -33,12 +34,41 @@ final class _EditableLine {
   bool isCustom;
   bool saveToMaster = false;
   String shortName = '';
-  String orderNoDate;
+  String poNo;
+  String poDate;
   String description;
   String hsnCode;
   String qtyText;
   String unit;
   String rateText;
+
+  /// Formats separate PO No. and Purchase Order Date into the DB column value.
+  String get combinedOrderNoDate {
+    final String no = poNo.trim();
+    final String dt = poDate.trim();
+    if (no.isNotEmpty && dt.isNotEmpty) {
+      return '$no DT. $dt';
+    }
+    if (dt.isNotEmpty) {
+      return 'DT. $dt';
+    }
+    return no;
+  }
+
+  static (String poNo, String poDate) splitOrderNoDate(String raw) {
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return ('', '');
+    }
+    final RegExpMatch? match = RegExp(
+      r'^(.*?)\s*DT\.?\s*(.+)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (match != null) {
+      return (match.group(1)!.trim(), match.group(2)!.trim());
+    }
+    return (trimmed, '');
+  }
 
   Decimal get qtyDecimal => Decimal.tryParse(qtyText.trim()) ?? Decimal.zero;
 
@@ -137,18 +167,21 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
 
     if (widget.existingItems.isNotEmpty) {
       _lines = widget.existingItems
-          .map(
-            (InvoiceItemRecord item) => _EditableLine(
+          .map((InvoiceItemRecord item) {
+            final (String poNo, String poDate) =
+                _EditableLine.splitOrderNoDate(item.orderNoDate);
+            return _EditableLine(
               productId: item.productId,
               isCustom: item.productId == null,
-              orderNoDate: item.orderNoDate,
+              poNo: poNo,
+              poDate: poDate,
               description: item.description,
               hsnCode: item.hsnCode,
               qtyText: item.qtyDecimal,
               unit: item.unit,
               rateText: IndianCurrency.paiseToDecimal(item.ratePaise).toString(),
-            ),
-          )
+            );
+          })
           .toList();
     } else {
       _lines = <_EditableLine>[_EditableLine(isCustom: widget.products.isEmpty)];
@@ -277,7 +310,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         itemInputs.add(
           InvoiceItemDraftInput(
             productId: prodId,
-            orderNoDate: line.orderNoDate.trim(),
+            orderNoDate: line.combinedOrderNoDate,
             description: line.description.trim(),
             hsnCode: line.hsnCode.trim(),
             qtyDecimal: line.qtyDecimal.toString(),
@@ -905,12 +938,49 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                   SizedBox(
                     width: 170,
                     child: TextFormField(
-                      initialValue: line.orderNoDate,
+                      initialValue: line.poNo,
                       enabled: !_isReadOnly,
                       decoration: const InputDecoration(
                         labelText: 'PO / Order No.',
                       ),
-                      onChanged: (String v) => line.orderNoDate = v,
+                      onChanged: (String v) => line.poNo = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 165,
+                    child: TextFormField(
+                      key: ValueKey<String>('podate_${index}_${line.poDate}'),
+                      initialValue: line.poDate,
+                      enabled: !_isReadOnly,
+                      decoration: InputDecoration(
+                        labelText: 'PO Date',
+                        hintText: 'DD.MM.YYYY',
+                        suffixIcon: _isReadOnly
+                            ? null
+                            : IconButton(
+                                tooltip: 'Pick PO Date',
+                                icon: const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 16,
+                                ),
+                                onPressed: () async {
+                                  final DateTime? picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: DateTime.now(),
+                                    firstDate: DateTime(2000),
+                                    lastDate: DateTime(2100),
+                                  );
+                                  if (picked != null && mounted) {
+                                    final String formatted =
+                                        '${picked.day.toString().padLeft(2, '0')}.'
+                                        '${picked.month.toString().padLeft(2, '0')}.'
+                                        '${picked.year}';
+                                    setState(() => line.poDate = formatted);
+                                  }
+                                },
+                              ),
+                      ),
+                      onChanged: (String v) => line.poDate = v,
                     ),
                   ),
                   SizedBox(

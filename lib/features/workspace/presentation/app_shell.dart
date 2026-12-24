@@ -13,6 +13,7 @@ import '../../settings/presentation/security_settings_screen.dart';
 import '../../settings/presentation/sync_settings_screen.dart';
 import '../../settings/presentation/theme_mode_toggle.dart';
 import '../application/workspace_providers.dart';
+import 'home_dashboard_screen.dart';
 
 /// Main unlocked desktop navigation shell with active Company switcher.
 class AppShell extends ConsumerStatefulWidget {
@@ -31,12 +32,17 @@ class _AppShellState extends ConsumerState<AppShell> {
     final List<CompanyRecord> companies =
         ref.watch(companiesProvider).value ?? const <CompanyRecord>[];
     final CompanyRecord? activeCompany = ref.watch(activeCompanyProvider);
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppBrand.name),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Image.asset('assets/icon/app_icon.png', width: 26, height: 26),
+            const SizedBox(width: 10),
+            const Text(AppBrand.name),
+          ],
+        ),
         actions: <Widget>[
           if (companies.isNotEmpty)
             Padding(
@@ -129,44 +135,8 @@ class _AppShellState extends ConsumerState<AppShell> {
           const VerticalDivider(width: 1),
           Expanded(
             child: switch (_selectedIndex) {
-              0 => Center(
-                child: Card(
-                  margin: const EdgeInsets.all(24),
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          size: 48,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          AppBrand.name,
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          AppBrand.tagline,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: colors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          activeCompany == null
-                              ? 'Workspace unlocked.'
-                              : 'Active company: ${activeCompany.name}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              0 => HomeDashboardScreen(
+                onNavigate: (int idx) => setState(() => _selectedIndex = idx),
               ),
               1 => const InvoicesScreen(),
               2 => const CompaniesScreen(),

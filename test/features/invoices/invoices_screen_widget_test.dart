@@ -139,7 +139,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Invoices'));
+    await tester.tap(find.text('Invoices').first);
     await tester.pumpAndSettle();
 
     expect(find.text(draft.invNo), findsOneWidget);

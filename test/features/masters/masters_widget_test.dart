@@ -149,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Navigate to Parties tab while Alpha Industries is active.
-    await tester.tap(find.text('Parties'));
+    await tester.tap(find.text('Parties').first);
     await tester.pumpAndSettle();
     expect(find.text('Alpha Depot'), findsOneWidget);
     expect(find.text('Shared Rail HQ'), findsOneWidget);
@@ -181,7 +181,7 @@ void main() {
     expect(find.text('Alpha Depot'), findsNothing);
 
     // Verify Products isolation after switching to Beta.
-    await tester.tap(find.text('Products'));
+    await tester.tap(find.text('Products').first);
     await tester.pumpAndSettle();
     expect(find.text('Beta Bolt M12'), findsOneWidget);
     expect(find.text('Alpha Brake Shoe'), findsNothing);
@@ -273,7 +273,7 @@ void main() {
 
     await tester.pumpWidget(wrapShell());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Products'));
+    await tester.tap(find.text('Products').first);
     await tester.pumpAndSettle();
 
     // Create product.
@@ -360,7 +360,7 @@ void main() {
 
     await tester.pumpWidget(wrapShell());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Parties'));
+    await tester.tap(find.text('Parties').first);
     await tester.pumpAndSettle();
 
     // Add Receiver.
