@@ -1,0 +1,986 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/constants/indian_states.dart';
+import '../../../core/utils/gst_calculator.dart';
+import '../../../core/utils/indian_currency.dart';
+import '../../../core/utils/validators.dart';
+import '../../../data/models/company_record.dart';
+import '../../../data/models/invoice_record.dart';
+import '../../../data/models/party_record.dart';
+import '../../../data/models/product_record.dart';
+import '../../../data/repositories/invoice_repo.dart';
+import '../../../data/repositories/product_repo.dart';
+import '../../../services/pdf/pdf_export_service.dart';
+import '../../../services/pdf/pdf_invoice_builder.dart';
+import '../../workspace/application/workspace_providers.dart';
+import 'invoice_preview_screen.dart';
+
+final class _EditableLine {
+  _EditableLine({
+    this.productId,
+    this.isCustom = false,
+    this.orderNoDate = '',
+    this.description = '',
+    this.hsnCode = '',
+    this.qtyText = '1',
+    this.unit = 'NOS',
+    this.rateText = '0.00',
+  });
+
+  String? productId;
+  bool isCustom;
+  bool saveToMaster = false;
+  String shortName = '';
+  String orderNoDate;
+  String description;
+  String hsnCode;
+  String qtyText;
+  String unit;
+  String rateText;
+
+  Decimal get qtyDecimal => Decimal.tryParse(qtyText.trim()) ?? Decimal.zero;
+
+  int get ratePaise {
+    try {
+      return IndianCurrency.parseRupeesToPaise(rateText);
+    } catch (_) {
+      return 0;
+    }
+  }
+}
+
+/// Invoice Builder screen supporting Draft creation/editing, live GST math,
+/// Consignee default-receiver auto-fill, Custom items + Save to Master, and
+/// strict read-only view for `SIGNED` invoices.
+class InvoiceBuilderScreen extends ConsumerStatefulWidget {
+  /// Creates an [InvoiceBuilderScreen].
+  const InvoiceBuilderScreen({
+    required this.company,
+    required this.parties,
+    required this.products,
+    this.existing,
+    this.existingItems = const <InvoiceItemRecord>[],
+    super.key,
+  });
+
+  final CompanyRecord company;
+  final List<PartyRecord> parties;
+  final List<ProductRecord> products;
+  final InvoiceRecord? existing;
+  final List<InvoiceItemRecord> existingItems;
+
+  @override
+  ConsumerState<InvoiceBuilderScreen> createState() =>
+      _InvoiceBuilderScreenState();
+}
+
+class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
+  late final TextEditingController _invDateCtrl;
+  late final TextEditingController _challanNoCtrl;
+  late final TextEditingController _challanDateCtrl;
+  late final TextEditingController _vehicleNoCtrl;
+  late final TextEditingController _supplyDtCtrl;
+  late final TextEditingController _fwdRateCtrl;
+  late final TextEditingController _frtCtrl;
+  late final TextEditingController _gstPctCtrl;
+  late final TextEditingController _packingCtrl;
+  late final TextEditingController _enclosuresCtrl;
+
+  String? _receiverId;
+  String? _consigneeId;
+  late String _placeOfSupply;
+  FwdMode _fwdMode = FwdMode.perUnit;
+  TaxType? _taxTypeOverride;
+  late List<_EditableLine> _lines;
+  bool _saving = false;
+  String? _errorText;
+
+  bool get _isReadOnly => widget.existing?.status == InvoiceStatus.signed;
+
+  @override
+  void initState() {
+    super.initState();
+    final InvoiceRecord? inv = widget.existing;
+    final DateTime now = DateTime.now();
+    final String today =
+        '${now.day.toString().padLeft(2, '0')}.'
+        '${now.month.toString().padLeft(2, '0')}.${now.year}';
+
+    _invDateCtrl = TextEditingController(text: inv?.invDate ?? today);
+    _challanNoCtrl = TextEditingController(text: inv?.challanNo ?? '');
+    _challanDateCtrl = TextEditingController(text: inv?.challanDate ?? today);
+    _vehicleNoCtrl = TextEditingController(text: inv?.vehicleNo ?? '');
+    _supplyDtCtrl = TextEditingController(text: inv?.supplyDt ?? today);
+    _fwdMode = inv?.fwdMode == 'FLAT' ? FwdMode.flat : FwdMode.perUnit;
+    _fwdRateCtrl = TextEditingController(
+      text: inv == null
+          ? '0.00'
+          : IndianCurrency.paiseToDecimal(inv.fwdRatePaise).toString(),
+    );
+    _frtCtrl = TextEditingController(
+      text: inv == null
+          ? '0.00'
+          : IndianCurrency.paiseToDecimal(inv.frtPaise).toString(),
+    );
+    _gstPctCtrl = TextEditingController(
+      text: inv == null ? '18' : IndianCurrency.formatGstBps(inv.gstBps),
+    );
+    _packingCtrl = TextEditingController(text: inv?.packingNote ?? '');
+    _enclosuresCtrl = TextEditingController(
+      text: inv?.enclosures ?? widget.company.defaultEnclosures,
+    );
+    _receiverId = inv?.receiverId;
+    _consigneeId = inv?.consigneeId;
+    _placeOfSupply = inv?.placeOfSupply ?? widget.company.stateCode;
+
+    if (widget.existingItems.isNotEmpty) {
+      _lines = widget.existingItems
+          .map(
+            (InvoiceItemRecord item) => _EditableLine(
+              productId: item.productId,
+              isCustom: item.productId == null,
+              orderNoDate: item.orderNoDate,
+              description: item.description,
+              hsnCode: item.hsnCode,
+              qtyText: item.qtyDecimal,
+              unit: item.unit,
+              rateText: IndianCurrency.paiseToDecimal(item.ratePaise).toString(),
+            ),
+          )
+          .toList();
+    } else {
+      _lines = <_EditableLine>[_EditableLine(isCustom: widget.products.isEmpty)];
+    }
+  }
+
+  @override
+  void dispose() {
+    _invDateCtrl.dispose();
+    _challanNoCtrl.dispose();
+    _challanDateCtrl.dispose();
+    _vehicleNoCtrl.dispose();
+    _supplyDtCtrl.dispose();
+    _fwdRateCtrl.dispose();
+    _frtCtrl.dispose();
+    _gstPctCtrl.dispose();
+    _packingCtrl.dispose();
+    _enclosuresCtrl.dispose();
+    super.dispose();
+  }
+
+  int _safePaise(String text) {
+    try {
+      return text.trim().isEmpty ? 0 : IndianCurrency.parseRupeesToPaise(text);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  GstCalculationResult _calculateLive() {
+    final int gstBps = _safePaise(_gstPctCtrl.text).clamp(0, 10000);
+    return GstCalculator.calculate(
+      GstCalculationInput(
+        lines: _lines
+            .map(
+              (_EditableLine l) => GstLineInput(
+                quantity: l.qtyDecimal < Decimal.zero
+                    ? Decimal.zero
+                    : l.qtyDecimal,
+                ratePaise: l.ratePaise < 0 ? 0 : l.ratePaise,
+              ),
+            )
+            .toList(growable: false),
+        sellerStateCode: widget.company.stateCode,
+        placeOfSupplyStateCode: _placeOfSupply,
+        gstBps: gstBps,
+        fwdMode: _fwdMode,
+        fwdRatePaise: _safePaise(_fwdRateCtrl.text),
+        frtPaise: _safePaise(_frtCtrl.text),
+        taxTypeOverride: _taxTypeOverride,
+      ),
+    );
+  }
+
+  void _onConsigneeSelected(String? id) {
+    setState(() {
+      _consigneeId = id;
+      if (id == null) {
+        return;
+      }
+      for (final PartyRecord p in widget.parties) {
+        if (p.id == id) {
+          _placeOfSupply = p.defaultPos;
+          if (p.defaultReceiverId != null) {
+            _receiverId = p.defaultReceiverId;
+          }
+          break;
+        }
+      }
+    });
+  }
+
+  Future<InvoiceRecord?> _saveDraft() async {
+    if (_isReadOnly) {
+      return widget.existing;
+    }
+    if (_receiverId == null || _consigneeId == null) {
+      setState(() => _errorText = 'Select both Receiver and Consignee.');
+      return null;
+    }
+    if (_lines.isEmpty ||
+        _lines.any((_EditableLine l) => l.description.trim().isEmpty)) {
+      setState(() => _errorText = 'Add at least one item with description.');
+      return null;
+    }
+
+    await ref.read(appDatabaseProvider.future);
+    final InvoiceRepo? invoiceRepo = ref.read(invoiceRepoProvider);
+    final ProductRepo? productRepo = ref.read(productRepoProvider);
+    if (invoiceRepo == null) {
+      return null;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+
+    try {
+      final GstCalculationResult calc = _calculateLive();
+      final List<InvoiceItemDraftInput> itemInputs = <InvoiceItemDraftInput>[];
+
+      for (int i = 0; i < _lines.length; i++) {
+        final _EditableLine line = _lines[i];
+        String? prodId = line.isCustom ? null : line.productId;
+        if (line.isCustom && line.saveToMaster && productRepo != null) {
+          final String shortName = line.shortName.trim().isNotEmpty
+              ? line.shortName.trim()
+              : line.description.trim().split('\n').first;
+          final ProductRecord created = await productRepo.create(
+            companyId: widget.company.id,
+            shortName: shortName,
+            fullDescription: line.description.trim(),
+            hsnCode: line.hsnCode.trim(),
+            defaultUnit: line.unit.trim().toUpperCase(),
+            defaultRatePaise: line.ratePaise,
+            defaultGstBps: calc.gstBps,
+            defaultFwdPaise: _fwdMode == FwdMode.perUnit
+                ? _safePaise(_fwdRateCtrl.text)
+                : 0,
+          );
+          prodId = created.id;
+          line.productId = prodId;
+          line.saveToMaster = false;
+        }
+        itemInputs.add(
+          InvoiceItemDraftInput(
+            productId: prodId,
+            orderNoDate: line.orderNoDate.trim(),
+            description: line.description.trim(),
+            hsnCode: line.hsnCode.trim(),
+            qtyDecimal: line.qtyDecimal.toString(),
+            unit: line.unit.trim().toUpperCase(),
+            ratePaise: line.ratePaise,
+            amountPaise: calc.lineAmountsPaise[i],
+          ),
+        );
+      }
+
+      final InvoiceRecord saved;
+      final InvoiceRecord? existing = widget.existing;
+      final String fwdModeDb = _fwdMode == FwdMode.perUnit
+          ? 'PER_UNIT'
+          : 'FLAT';
+      final String taxTypeDb = calc.effectiveTaxType == TaxType.igst
+          ? 'IGST'
+          : 'CGST_SGST';
+
+      if (existing == null) {
+        saved = await invoiceRepo.createDraft(
+          companyId: widget.company.id,
+          invDate: _invDateCtrl.text.trim(),
+          challanNo: _challanNoCtrl.text.trim(),
+          challanDate: _challanDateCtrl.text.trim(),
+          vehicleNo: _vehicleNoCtrl.text.trim(),
+          supplyDt: _supplyDtCtrl.text.trim(),
+          placeOfSupply: _placeOfSupply,
+          receiverId: _receiverId!,
+          consigneeId: _consigneeId!,
+          grossPaise: calc.grossPaise,
+          fwdMode: fwdModeDb,
+          fwdRatePaise: _safePaise(_fwdRateCtrl.text),
+          fwdTotalPaise: calc.fwdTotalPaise,
+          frtPaise: calc.frtPaise,
+          taxablePaise: calc.taxablePaise,
+          taxType: taxTypeDb,
+          gstBps: calc.gstBps,
+          cgstPaise: calc.cgstPaise,
+          sgstPaise: calc.sgstPaise,
+          igstPaise: calc.igstPaise,
+          netPaise: calc.netPaise,
+          packingNote: _packingCtrl.text.trim(),
+          enclosures: _enclosuresCtrl.text.trim(),
+          items: itemInputs,
+        );
+      } else {
+        saved = await invoiceRepo.updateDraft(
+          draft: InvoiceRecord(
+            id: existing.id,
+            updatedAtUtc: existing.updatedAtUtc,
+            syncVersion: existing.syncVersion,
+            originDeviceId: existing.originDeviceId,
+            companyId: existing.companyId,
+            invNo: existing.invNo,
+            invDate: _invDateCtrl.text.trim(),
+            challanNo: _challanNoCtrl.text.trim(),
+            challanDate: _challanDateCtrl.text.trim(),
+            vehicleNo: _vehicleNoCtrl.text.trim(),
+            supplyDt: _supplyDtCtrl.text.trim(),
+            placeOfSupply: _placeOfSupply,
+            receiverId: existing.receiverId,
+            receiverSnapshotJson: existing.receiverSnapshotJson,
+            consigneeId: existing.consigneeId,
+            consigneeSnapshotJson: existing.consigneeSnapshotJson,
+            sellerSnapshotJson: existing.sellerSnapshotJson,
+            grossPaise: calc.grossPaise,
+            fwdMode: fwdModeDb,
+            fwdRatePaise: _safePaise(_fwdRateCtrl.text),
+            fwdTotalPaise: calc.fwdTotalPaise,
+            frtPaise: calc.frtPaise,
+            taxablePaise: calc.taxablePaise,
+            taxType: taxTypeDb,
+            gstBps: calc.gstBps,
+            cgstPaise: calc.cgstPaise,
+            sgstPaise: calc.sgstPaise,
+            igstPaise: calc.igstPaise,
+            netPaise: calc.netPaise,
+            packingNote: _packingCtrl.text.trim(),
+            enclosures: _enclosuresCtrl.text.trim(),
+            status: existing.status,
+          ),
+          items: itemInputs,
+        );
+      }
+
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        Navigator.of(context).pop(saved);
+      }
+      return saved;
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _previewExisting() async {
+    final InvoiceRecord? existing = widget.existing;
+    if (existing == null) {
+      return;
+    }
+    final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
+      invoice: existing,
+      items: widget.existingItems,
+    );
+    if (!mounted) {
+      return;
+    }
+    final String safeName = Validators.sanitizeInvoiceFilename(existing.invNo);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => InvoicePreviewScreen(
+          title: 'Preview ${existing.invNo}',
+          pdfBytes: built.bytes,
+          fileName: '$safeName.pdf',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _downloadExisting() async {
+    final InvoiceRecord? existing = widget.existing;
+    if (existing == null) {
+      return;
+    }
+    final PdfExportResult? exported = await PdfExportService()
+        .downloadInvoicePdf(invoice: existing, items: widget.existingItems);
+    if (exported != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            exported.isDigitallySigned
+                ? 'Signed PDF saved: ${exported.fileName}'
+                : 'Unsigned PDF saved: ${exported.fileName}',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final GstCalculationResult calc = _calculateLive();
+
+    final List<PartyRecord> receivers = widget.parties
+        .where((PartyRecord p) => p.role != PartyRole.consignee)
+        .toList(growable: false);
+    final List<PartyRecord> consignees = widget.parties
+        .where((PartyRecord p) => p.role != PartyRole.receiver)
+        .toList(growable: false);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _isReadOnly
+              ? 'Invoice ${widget.existing!.invNo} (SIGNED - Read Only)'
+              : widget.existing == null
+              ? 'New Invoice Draft'
+              : 'Edit Draft ${widget.existing!.invNo}',
+        ),
+        actions: <Widget>[
+          if (widget.existing != null) ...<Widget>[
+            IconButton(
+              tooltip: 'Download PDF',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: _downloadExisting,
+            ),
+            IconButton(
+              tooltip: 'Preview PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: _previewExisting,
+            ),
+          ],
+          if (!_isReadOnly)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _saveDraft,
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Save Draft'),
+              ),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: <Widget>[
+          if (_errorText != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                _errorText!,
+                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+              ),
+            ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Parties & Dispatch', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          key: const Key('consignee_picker'),
+                          isExpanded: true,
+                          initialValue: consignees.any((p) => p.id == _consigneeId)
+                              ? _consigneeId
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Consignee (Shipped To) *',
+                          ),
+                          items: consignees
+                              .map(
+                                (PartyRecord p) => DropdownMenuItem<String>(
+                                  value: p.id,
+                                  child: Text(
+                                    '${p.name} (${p.stateCode})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: _isReadOnly ? null : _onConsigneeSelected,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          key: const Key('receiver_picker'),
+                          isExpanded: true,
+                          initialValue: receivers.any((p) => p.id == _receiverId)
+                              ? _receiverId
+                              : null,
+                          decoration: const InputDecoration(
+                            labelText: 'Receiver (Billed To) *',
+                          ),
+                          items: receivers
+                              .map(
+                                (PartyRecord p) => DropdownMenuItem<String>(
+                                  value: p.id,
+                                  child: Text(
+                                    '${p.name} (${p.stateCode})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: _isReadOnly
+                              ? null
+                              : (String? id) => setState(() => _receiverId = id),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 160,
+                        child: TextField(
+                          controller: _invDateCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Invoice Date',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 160,
+                        child: TextField(
+                          controller: _challanNoCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Challan No.',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 160,
+                        child: TextField(
+                          controller: _challanDateCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Challan Date',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 160,
+                        child: TextField(
+                          controller: _vehicleNoCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Vehicle No.',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 180,
+                        child: TextField(
+                          controller: _supplyDtCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Supply Date & Time',
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 240,
+                        child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          initialValue: _placeOfSupply,
+                          decoration: const InputDecoration(
+                            labelText: 'Place of Supply',
+                          ),
+                          items: IndianStates.active
+                              .map(
+                                (IndianState s) => DropdownMenuItem<String>(
+                                  value: s.code,
+                                  child: Text(
+                                    '${s.code} - ${s.name}',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: _isReadOnly
+                              ? null
+                              : (String? v) {
+                                  if (v != null) {
+                                    setState(() => _placeOfSupply = v);
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text('Line Items', style: theme.textTheme.titleMedium),
+                      const Spacer(),
+                      if (!_isReadOnly)
+                        TextButton.icon(
+                          onPressed: () =>
+                              setState(() => _lines.add(_EditableLine())),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add Line'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (int i = 0; i < _lines.length; i++)
+                    _buildLineCard(i, calc.lineAmountsPaise[i], colors),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Charges, Tax & Footer', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      SegmentedButton<FwdMode>(
+                        segments: const <ButtonSegment<FwdMode>>[
+                          ButtonSegment<FwdMode>(
+                            value: FwdMode.perUnit,
+                            label: Text('FWD / Unit'),
+                          ),
+                          ButtonSegment<FwdMode>(
+                            value: FwdMode.flat,
+                            label: Text('FWD Flat'),
+                          ),
+                        ],
+                        selected: <FwdMode>{_fwdMode},
+                        onSelectionChanged: _isReadOnly
+                            ? null
+                            : (Set<FwdMode> s) =>
+                                  setState(() => _fwdMode = s.first),
+                      ),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          controller: _fwdRateCtrl,
+                          enabled: !_isReadOnly,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(labelText: 'FWD (Rs.)'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          controller: _frtCtrl,
+                          enabled: !_isReadOnly,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(labelText: 'FRT (Rs.)'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 110,
+                        child: TextField(
+                          controller: _gstPctCtrl,
+                          enabled: !_isReadOnly,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(labelText: 'GST %'),
+                        ),
+                      ),
+                      SegmentedButton<TaxType?>(
+                        segments: const <ButtonSegment<TaxType?>>[
+                          ButtonSegment<TaxType?>(
+                            value: null,
+                            label: Text('Auto'),
+                          ),
+                          ButtonSegment<TaxType?>(
+                            value: TaxType.igst,
+                            label: Text('IGST'),
+                          ),
+                          ButtonSegment<TaxType?>(
+                            value: TaxType.cgstSgst,
+                            label: Text('CGST+SGST'),
+                          ),
+                        ],
+                        selected: <TaxType?>{_taxTypeOverride},
+                        onSelectionChanged: _isReadOnly
+                            ? null
+                            : (Set<TaxType?> s) =>
+                                  setState(() => _taxTypeOverride = s.first),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: _packingCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Packing Note',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _enclosuresCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'Enclosures',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 28),
+                  _summaryRow('Gross Amount', calc.grossPaise, theme),
+                  _summaryRow('FWD Total', calc.fwdTotalPaise, theme),
+                  _summaryRow('FRT Charges', calc.frtPaise, theme),
+                  _summaryRow('Taxable Value', calc.taxablePaise, theme, bold: true),
+                  _summaryRow('CGST', calc.cgstPaise, theme),
+                  _summaryRow('SGST', calc.sgstPaise, theme),
+                  _summaryRow('IGST', calc.igstPaise, theme),
+                  _summaryRow('Net Amount', calc.netPaise, theme, bold: true),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLineCard(int index, int amountPaise, ColorScheme colors) {
+    final _EditableLine line = _lines[index];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Text('Item ${index + 1}'),
+                  FilterChip(
+                    label: const Text('Custom Item'),
+                    selected: line.isCustom,
+                    onSelected: _isReadOnly
+                        ? null
+                        : (bool v) => setState(() {
+                            line.isCustom = v;
+                            if (v) {
+                              line.productId = null;
+                            } else {
+                              line.saveToMaster = false;
+                            }
+                          }),
+                  ),
+                  if (line.isCustom && !_isReadOnly)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Checkbox(
+                          value: line.saveToMaster,
+                          onChanged: (bool? v) =>
+                              setState(() => line.saveToMaster = v ?? false),
+                        ),
+                        const Text('Save to Product Master'),
+                      ],
+                    ),
+                  Text(
+                    'Amount: Rs. ${IndianCurrency.formatPaise(amountPaise)}',
+                  ),
+                  if (!_isReadOnly && _lines.length > 1)
+                    IconButton(
+                      tooltip: 'Remove line',
+                      icon: Icon(Icons.close, color: colors.error),
+                      onPressed: () => setState(() => _lines.removeAt(index)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (!line.isCustom)
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue:
+                      widget.products.any((p) => p.id == line.productId)
+                      ? line.productId
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Select Product from Master',
+                  ),
+                  items: widget.products
+                      .map(
+                        (ProductRecord p) => DropdownMenuItem<String>(
+                          value: p.id,
+                          child: Text(
+                            '${p.shortName} (HSN ${p.hsnCode})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(growable: false),
+                  onChanged: _isReadOnly
+                      ? null
+                      : (String? id) {
+                          if (id == null) {
+                            return;
+                          }
+                          final ProductRecord prod = widget.products.firstWhere(
+                            (ProductRecord p) => p.id == id,
+                          );
+                          setState(() {
+                            line
+                              ..productId = prod.id
+                              ..shortName = prod.shortName
+                              ..description = prod.fullDescription
+                              ..hsnCode = prod.hsnCode
+                              ..unit = prod.defaultUnit
+                              ..rateText = IndianCurrency.paiseToDecimal(
+                                prod.defaultRatePaise,
+                              ).toString();
+                            _gstPctCtrl.text = IndianCurrency.formatGstBps(
+                              prod.defaultGstBps,
+                            );
+                            if (prod.defaultFwdPaise > 0) {
+                              _fwdRateCtrl.text = IndianCurrency.paiseToDecimal(
+                                prod.defaultFwdPaise,
+                              ).toString();
+                            }
+                          });
+                        },
+                ),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: ValueKey<String>('desc_${index}_${line.productId}'),
+                initialValue: line.description,
+                enabled: !_isReadOnly,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Description'),
+                onChanged: (String v) => line.description = v,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: 170,
+                    child: TextFormField(
+                      initialValue: line.orderNoDate,
+                      enabled: !_isReadOnly,
+                      decoration: const InputDecoration(
+                        labelText: 'PO / Order No.',
+                      ),
+                      onChanged: (String v) => line.orderNoDate = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 100,
+                    child: TextFormField(
+                      key: ValueKey<String>('hsn_${index}_${line.productId}'),
+                      initialValue: line.hsnCode,
+                      enabled: !_isReadOnly,
+                      decoration: const InputDecoration(labelText: 'HSN'),
+                      onChanged: (String v) => line.hsnCode = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 100,
+                    child: TextFormField(
+                      initialValue: line.qtyText,
+                      enabled: !_isReadOnly,
+                      decoration: const InputDecoration(labelText: 'Qty'),
+                      onChanged: (String v) => setState(() => line.qtyText = v),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 90,
+                    child: TextFormField(
+                      key: ValueKey<String>('unit_${index}_${line.productId}'),
+                      initialValue: line.unit,
+                      enabled: !_isReadOnly,
+                      decoration: const InputDecoration(labelText: 'Unit'),
+                      onChanged: (String v) => line.unit = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 120,
+                    child: TextFormField(
+                      key: ValueKey<String>('rate_${index}_${line.productId}'),
+                      initialValue: line.rateText,
+                      enabled: !_isReadOnly,
+                      decoration: const InputDecoration(
+                        labelText: 'Rate (Rs.)',
+                      ),
+                      onChanged: (String v) => setState(() => line.rateText = v),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryRow(
+    String label,
+    int paise,
+    ThemeData theme, {
+    bool bold = false,
+  }) {
+    final TextStyle? style = bold
+        ? theme.textTheme.titleSmall
+        : theme.textTheme.bodyMedium;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          Text(label, style: style),
+          Text('Rs. ${IndianCurrency.formatPaise(paise)}', style: style),
+        ],
+      ),
+    );
+  }
+}

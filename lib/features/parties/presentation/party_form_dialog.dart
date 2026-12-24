@@ -1,0 +1,331 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/constants/indian_states.dart';
+import '../../../core/utils/validators.dart';
+import '../../../data/models/company_record.dart';
+import '../../../data/models/party_record.dart';
+import '../../../data/repositories/party_repo.dart';
+import '../../workspace/application/workspace_providers.dart';
+
+/// Modal form dialog for creating or editing a Receiver / Consignee party.
+class PartyFormDialog extends ConsumerStatefulWidget {
+  /// Creates a [PartyFormDialog]. Pass [existing] to edit.
+  const PartyFormDialog({
+    required this.activeCompany,
+    required this.receiverCandidates,
+    this.existing,
+    super.key,
+  });
+
+  final CompanyRecord activeCompany;
+  final List<PartyRecord> receiverCandidates;
+  final PartyRecord? existing;
+
+  @override
+  ConsumerState<PartyFormDialog> createState() => _PartyFormDialogState();
+}
+
+class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late PartyRole _role;
+  late bool _isShared;
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _addressCtrl;
+  late String _stateCode;
+  late String _posCode;
+  late final TextEditingController _gstinCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _emailCtrl;
+  String? _defaultReceiverId;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final PartyRecord? p = widget.existing;
+    _role = p?.role ?? PartyRole.consignee;
+    _isShared = p != null && p.companyId == null;
+    _nameCtrl = TextEditingController(text: p?.name ?? '');
+    _addressCtrl = TextEditingController(text: p?.address ?? '');
+    _stateCode = p?.stateCode ?? widget.activeCompany.stateCode;
+    _posCode = p?.defaultPos ?? _stateCode;
+    _gstinCtrl = TextEditingController(text: p?.gstin ?? '');
+    _phoneCtrl = TextEditingController(text: p?.phone ?? '');
+    _emailCtrl = TextEditingController(text: p?.email ?? '');
+    _defaultReceiverId = p?.defaultReceiverId;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _addressCtrl.dispose();
+    _gstinCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final PartyRepo? repo = ref.read(partyRepoProvider);
+    if (repo == null) {
+      return;
+    }
+    setState(() => _saving = true);
+    final IndianState stateInfo =
+        IndianStates.byCode(_stateCode) ?? IndianStates.active.first;
+    final String? scopedCompanyId = _isShared ? null : widget.activeCompany.id;
+    final String? linkedReceiver = _role == PartyRole.receiver
+        ? null
+        : _defaultReceiverId;
+
+    try {
+      final PartyRecord? existing = widget.existing;
+      if (existing == null) {
+        await repo.create(
+          companyId: scopedCompanyId,
+          role: _role,
+          name: _nameCtrl.text.trim(),
+          address: _addressCtrl.text.trim(),
+          stateName: stateInfo.name,
+          stateCode: stateInfo.code,
+          gstin: _gstinCtrl.text.trim().toUpperCase(),
+          defaultPos: _posCode,
+          phone: _phoneCtrl.text.trim(),
+          email: _emailCtrl.text.trim(),
+          defaultReceiverId: linkedReceiver,
+        );
+      } else {
+        await repo.update(
+          PartyRecord(
+            id: existing.id,
+            updatedAtUtc: existing.updatedAtUtc,
+            syncVersion: existing.syncVersion,
+            originDeviceId: existing.originDeviceId,
+            companyId: scopedCompanyId,
+            role: _role,
+            name: _nameCtrl.text.trim(),
+            address: _addressCtrl.text.trim(),
+            stateName: stateInfo.name,
+            stateCode: stateInfo.code,
+            gstin: _gstinCtrl.text.trim().toUpperCase(),
+            defaultPos: _posCode,
+            phone: _phoneCtrl.text.trim(),
+            email: _emailCtrl.text.trim(),
+            defaultReceiverId: linkedReceiver,
+          ),
+        );
+      }
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isEdit = widget.existing != null;
+    final List<PartyRecord> validReceivers = widget.receiverCandidates
+        .where((PartyRecord r) => r.id != widget.existing?.id)
+        .toList(growable: false);
+
+    return AlertDialog(
+      title: Text(isEdit ? 'Edit Party' : 'Add Party'),
+      content: SizedBox(
+        width: 520,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                DropdownButtonFormField<PartyRole>(
+                  initialValue: _role,
+                  decoration: const InputDecoration(labelText: 'Party Role'),
+                  items: const <DropdownMenuItem<PartyRole>>[
+                    DropdownMenuItem<PartyRole>(
+                      value: PartyRole.receiver,
+                      child: Text('Receiver (Billed To)'),
+                    ),
+                    DropdownMenuItem<PartyRole>(
+                      value: PartyRole.consignee,
+                      child: Text('Consignee (Shipped To)'),
+                    ),
+                    DropdownMenuItem<PartyRole>(
+                      value: PartyRole.both,
+                      child: Text('Both'),
+                    ),
+                  ],
+                  onChanged: (PartyRole? value) {
+                    if (value != null) {
+                      setState(() => _role = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Party Name *'),
+                  validator: (String? v) =>
+                      (v ?? '').trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _addressCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Address *'),
+                  validator: (String? v) =>
+                      (v ?? '').trim().isEmpty ? 'Required' : null,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _stateCode,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'State'),
+                        items: IndianStates.active
+                            .map(
+                              (IndianState s) => DropdownMenuItem<String>(
+                                value: s.code,
+                                child: Text(
+                                  '${s.code} - ${s.name}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: (String? v) {
+                          if (v != null) {
+                            setState(() {
+                              _stateCode = v;
+                              _posCode = v;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _posCode,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Default Place of Supply',
+                        ),
+                        items: IndianStates.active
+                            .map(
+                              (IndianState s) => DropdownMenuItem<String>(
+                                value: s.code,
+                                child: Text(
+                                  '${s.code} - ${s.name}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                        onChanged: (String? v) {
+                          if (v != null) {
+                            setState(() => _posCode = v);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _gstinCtrl,
+                  decoration: const InputDecoration(labelText: 'GSTIN *'),
+                  validator: (String? v) => Validators.isValidGstin(v ?? '')
+                      ? null
+                      : 'Invalid GSTIN',
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phoneCtrl,
+                        decoration: const InputDecoration(labelText: 'Phone'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _emailCtrl,
+                        decoration: const InputDecoration(labelText: 'Email'),
+                        validator: (String? v) {
+                          final String t = (v ?? '').trim();
+                          return t.isEmpty || Validators.isValidEmail(t)
+                              ? null
+                              : 'Invalid email';
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                if (_role != PartyRole.receiver) ...<Widget>[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    isExpanded: true,
+                    initialValue:
+                        validReceivers.any(
+                          (PartyRecord r) => r.id == _defaultReceiverId,
+                        )
+                        ? _defaultReceiverId
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Default Receiver (Auto-fill link)',
+                    ),
+                    items: <DropdownMenuItem<String?>>[
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('None'),
+                      ),
+                      ...validReceivers.map(
+                        (PartyRecord r) => DropdownMenuItem<String?>(
+                          value: r.id,
+                          child: Text(r.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (String? value) {
+                      setState(() => _defaultReceiverId = value);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _isShared,
+                  onChanged: (bool value) => setState(() => _isShared = value),
+                  title: const Text('Share across all companies'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(isEdit ? 'Save Changes' : 'Create Party'),
+        ),
+      ],
+    );
+  }
+}

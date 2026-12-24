@@ -1,0 +1,190 @@
+/// Invoice lifecycle state (`DRAFT` is mutable; `SIGNED` is immutable).
+enum InvoiceStatus {
+  draft('DRAFT'),
+  signed('SIGNED');
+
+  const InvoiceStatus(this.dbValue);
+  final String dbValue;
+
+  static InvoiceStatus fromDb(String value) => switch (value) {
+    'DRAFT' => InvoiceStatus.draft,
+    'SIGNED' => InvoiceStatus.signed,
+    _ => throw ArgumentError.value(value, 'value', 'Unknown InvoiceStatus.'),
+  };
+}
+
+/// Immutable invoice line item record.
+final class InvoiceItemRecord {
+  const InvoiceItemRecord({
+    required this.id,
+    required this.updatedAtUtc,
+    required this.syncVersion,
+    required this.originDeviceId,
+    this.deletedAtUtc,
+    required this.invoiceId,
+    required this.slNo,
+    this.productId,
+    this.orderNoDate = '',
+    required this.description,
+    required this.hsnCode,
+    required this.qtyDecimal,
+    required this.unit,
+    required this.ratePaise,
+    required this.amountPaise,
+  });
+
+  final String id;
+  final int updatedAtUtc;
+  final int syncVersion;
+  final String originDeviceId;
+  final int? deletedAtUtc;
+  final String invoiceId;
+  final int slNo;
+  final String? productId;
+  final String orderNoDate;
+  final String description;
+  final String hsnCode;
+  final String qtyDecimal;
+  final String unit;
+  final int ratePaise;
+  final int amountPaise;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'updated_at_utc': updatedAtUtc,
+    'sync_version': syncVersion,
+    'origin_device_id': originDeviceId,
+    'deleted_at_utc': deletedAtUtc,
+    'invoice_id': invoiceId,
+    'sl_no': slNo,
+    'product_id': productId,
+    'order_no_date': orderNoDate,
+    'description': description,
+    'hsn_code': hsnCode,
+    'qty_decimal': qtyDecimal,
+    'unit': unit,
+    'rate_paise': ratePaise,
+    'amount_paise': amountPaise,
+  };
+}
+
+/// Immutable invoice header record with frozen seller/receiver/consignee JSON.
+final class InvoiceRecord {
+  const InvoiceRecord({
+    required this.id,
+    required this.updatedAtUtc,
+    required this.syncVersion,
+    required this.originDeviceId,
+    this.deletedAtUtc,
+    required this.companyId,
+    required this.invNo,
+    required this.invDate,
+    this.challanNo = '',
+    this.challanDate = '',
+    this.vehicleNo = '',
+    this.supplyDt = '',
+    required this.placeOfSupply,
+    required this.receiverId,
+    required this.receiverSnapshotJson,
+    required this.consigneeId,
+    required this.consigneeSnapshotJson,
+    required this.sellerSnapshotJson,
+    required this.grossPaise,
+    required this.fwdMode,
+    this.fwdRatePaise = 0,
+    this.fwdTotalPaise = 0,
+    this.frtPaise = 0,
+    required this.taxablePaise,
+    required this.taxType,
+    required this.gstBps,
+    this.cgstPaise = 0,
+    this.sgstPaise = 0,
+    this.igstPaise = 0,
+    required this.netPaise,
+    this.packingNote = '',
+    this.enclosures = '',
+    this.status = InvoiceStatus.draft,
+    this.signedPdfPath,
+    this.signedPdfSha256,
+    this.signedAtUtc,
+    this.signerCn,
+  });
+
+  final String id;
+  final int updatedAtUtc;
+  final int syncVersion;
+  final String originDeviceId;
+  final int? deletedAtUtc;
+  final String companyId;
+  final String invNo;
+  final String invDate;
+  final String challanNo;
+  final String challanDate;
+  final String vehicleNo;
+  final String supplyDt;
+  final String placeOfSupply;
+  final String receiverId;
+  final String receiverSnapshotJson;
+  final String consigneeId;
+  final String consigneeSnapshotJson;
+  final String sellerSnapshotJson;
+  final int grossPaise;
+  final String fwdMode;
+  final int fwdRatePaise;
+  final int fwdTotalPaise;
+  final int frtPaise;
+  final int taxablePaise;
+  final String taxType;
+  final int gstBps;
+  final int cgstPaise;
+  final int sgstPaise;
+  final int igstPaise;
+  final int netPaise;
+  final String packingNote;
+  final String enclosures;
+  final InvoiceStatus status;
+  final String? signedPdfPath;
+  final String? signedPdfSha256;
+  final int? signedAtUtc;
+  final String? signerCn;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'updated_at_utc': updatedAtUtc,
+    'sync_version': syncVersion,
+    'origin_device_id': originDeviceId,
+    'deleted_at_utc': deletedAtUtc,
+    'company_id': companyId,
+    'inv_no': invNo,
+    'inv_date': invDate,
+    'challan_no': challanNo,
+    'challan_date': challanDate,
+    'vehicle_no': vehicleNo,
+    'supply_dt': supplyDt,
+    'place_of_supply': placeOfSupply,
+    'receiver_id': receiverId,
+    'receiver_snapshot_json': receiverSnapshotJson,
+    'consignee_id': consigneeId,
+    'consignee_snapshot_json': consigneeSnapshotJson,
+    'seller_snapshot_json': sellerSnapshotJson,
+    'gross_paise': grossPaise,
+    'fwd_mode': fwdMode,
+    'fwd_rate_paise': fwdRatePaise,
+    'fwd_total_paise': fwdTotalPaise,
+    'frt_paise': frtPaise,
+    'taxable_paise': taxablePaise,
+    'tax_type': taxType,
+    'gst_bps': gstBps,
+    'cgst_paise': cgstPaise,
+    'sgst_paise': sgstPaise,
+    'igst_paise': igstPaise,
+    'net_paise': netPaise,
+    'packing_note': packingNote,
+    'enclosures': enclosures,
+    'status': status.dbValue,
+    'signed_pdf_path': signedPdfPath,
+    'signed_pdf_sha256': signedPdfSha256,
+    'signed_at_utc': signedAtUtc,
+    'signer_cn': signerCn,
+  };
+}

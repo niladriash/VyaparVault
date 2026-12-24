@@ -1,0 +1,42 @@
+# Fastforge Linux Packaging Reference (Phase 7)
+# Copy distribute_options.yaml to repo root and linux/packaging/{appimage,deb}/make_config.yaml
+# Install: dart pub global activate fastforge
+# Build:   fastforge package --platform linux --targets appimage,deb
+
+output: dist/linux/
+releases:
+  - name: production
+    jobs:
+      - name: linux-appimage
+        package:
+          platform: linux
+          target: appimage
+          build_args:
+            obfuscate: true
+            split-debug-info: build/symbols/linux
+      - name: linux-deb
+        package:
+          platform: linux
+          target: deb
+          build_args:
+            obfuscate: true
+            split-debug-info: build/symbols/linux
+
+# Deb metadata reference (place in linux/packaging/deb/make_config.yaml):
+# display_name: GST Billing Suite
+# package_name: gst-billing-suite
+# maintainer:
+#   name: Your Name
+#   email: you@example.com
+# priority: optional
+# section: office
+# installed_size: 45000
+# essential: false
+# icon: assets/icons/app_icon.png
+# categories:
+#   - Office
+#   - Finance
+# depends:
+#   - libgtk-3-0
+#   - libsecret-1-0
+#   - libjsoncpp25

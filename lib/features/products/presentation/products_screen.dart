@@ -1,0 +1,176 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/utils/indian_currency.dart';
+import '../../../data/models/company_record.dart';
+import '../../../data/models/product_record.dart';
+import '../../../data/repositories/product_repo.dart';
+import '../../workspace/application/workspace_providers.dart';
+import 'product_form_dialog.dart';
+
+/// Product catalog master management screen.
+class ProductsScreen extends ConsumerStatefulWidget {
+  /// Creates a [ProductsScreen].
+  const ProductsScreen({super.key});
+
+  @override
+  ConsumerState<ProductsScreen> createState() => _ProductsScreenState();
+}
+
+class _ProductsScreenState extends ConsumerState<ProductsScreen> {
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final CompanyRecord? activeCompany = ref.watch(activeCompanyProvider);
+    final AsyncValue<List<ProductRecord>> productsAsync = ref.watch(
+      activeProductsProvider,
+    );
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+
+    if (activeCompany == null) {
+      return const Center(
+        child: Text('Add a company first to manage Products.'),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              Text('Products', style: theme.textTheme.headlineSmall),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  SizedBox(
+                    width: 240,
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        hintText: 'Search name or HSN...',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (String v) => setState(() => _search = v),
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => showDialog<bool>(
+                      context: context,
+                      builder: (_) =>
+                          ProductFormDialog(activeCompany: activeCompany),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add Product'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: productsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (Object err, _) =>
+                  Center(child: Text('Failed to load products: $err')),
+              data: (List<ProductRecord> products) {
+                final String q = _search.trim().toLowerCase();
+                final List<ProductRecord> filtered = products
+                    .where((ProductRecord p) {
+                      return q.isEmpty ||
+                          p.shortName.toLowerCase().contains(q) ||
+                          p.hsnCode.toLowerCase().contains(q) ||
+                          p.fullDescription.toLowerCase().contains(q);
+                    })
+                    .toList(growable: false);
+
+                if (filtered.isEmpty) {
+                  return const Center(child: Text('No matching products.'));
+                }
+
+                return ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (BuildContext context, int index) {
+                    final ProductRecord product = filtered[index];
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.inventory_2_outlined,
+                          color: colors.primary,
+                        ),
+                        title: Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            Text(product.shortName),
+                            Chip(
+                              label: Text('HSN ${product.hsnCode}'),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            if (product.companyId == null)
+                              const Chip(
+                                label: Text('Shared'),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          '${product.fullDescription}\n'
+                          'Rate: Rs. ${IndianCurrency.formatPaise(product.defaultRatePaise)} / ${product.defaultUnit} • '
+                          'GST ${IndianCurrency.formatGstBps(product.defaultGstBps)}% • '
+                          'FWD: Rs. ${IndianCurrency.formatPaise(product.defaultFwdPaise)}',
+                        ),
+                        isThreeLine: true,
+                        trailing: Wrap(
+                          spacing: 4,
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: 'Edit product',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => showDialog<bool>(
+                                context: context,
+                                builder: (_) => ProductFormDialog(
+                                  activeCompany: activeCompany,
+                                  existing: product,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Delete product',
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: colors.error,
+                              ),
+                              onPressed: () => _delete(ref, product.id),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _delete(WidgetRef ref, String productId) async {
+    final ProductRepo? repo = ref.read(productRepoProvider);
+    if (repo != null) {
+      await repo.softDelete(productId);
+      ref.read(dataRevisionProvider.notifier).bump();
+    }
+  }
+}

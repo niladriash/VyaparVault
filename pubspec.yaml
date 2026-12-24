@@ -1,0 +1,41 @@
+name: gst_billing_suite
+description: "VyaparVault — Offline-First Encrypted GST Billing Suite for Windows."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^3.5.0
+  drift: ^2.35.4
+  sqlite3: ^3.9.2
+  decimal: ^3.2.6
+  syncfusion_flutter_pdf: 33.2.12
+  printing: 5.14.3
+  flutter_secure_storage: ^11.1.1
+  cryptography: ^2.9.0
+  mailer: ^7.3.1
+  share_plus: ^13.3.1
+  file_picker: ^13.6.1
+  excel: ^4.0.6
+  uuid: ^4.6.0
+  path_provider: ^2.1.6
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
+flutter:
+  uses-material-design: true

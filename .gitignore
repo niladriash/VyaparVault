@@ -1,0 +1,21 @@
+# Sensitive / local DB & backups
+*.db
+*.db-wal
+*.db-shm
+*.pfx
+*.p12
+*.gstbak
+.env
+
+# Build & tool artifacts
+build/
+dist/
+.dart_tool/
+.packages
+.flutter-plugins-dependencies
+.idea/
+*.iml
+coverage/
+
+# Graphify local outputs
+graphify-out/
