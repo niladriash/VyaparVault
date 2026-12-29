@@ -156,6 +156,11 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                               label: Text(party.role.dbValue),
                               visualDensity: VisualDensity.compact,
                             ),
+                            if (party.railwayDivision.isNotEmpty)
+                              Chip(
+                                label: Text(party.railwayDivision),
+                                visualDensity: VisualDensity.compact,
+                              ),
                             if (party.companyId == null)
                               const Chip(
                                 label: Text('Shared'),

@@ -352,7 +352,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                 final String fy = _fyOf(inv);
                                 final String subtitle = <String>[
                                   if (receiverName.isNotEmpty) receiverName,
-                                  inv.invDate,
+                                  DateFormatUtils.displayDdMmYyyy(inv.invDate),
                                   if (fy.isNotEmpty) 'FY $fy',
                                   inv.taxType,
                                   'Net: Rs. ${IndianCurrency.formatPaise(inv.netPaise)}',

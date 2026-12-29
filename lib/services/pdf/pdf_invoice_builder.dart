@@ -7,6 +7,7 @@ import 'package:decimal/decimal.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../../core/constants/indian_states.dart';
+import '../../core/utils/date_format_utils.dart';
 import '../../core/utils/indian_currency.dart';
 import '../../core/utils/indian_words.dart';
 import '../../data/models/invoice_record.dart';
@@ -246,7 +247,7 @@ abstract final class PdfInvoiceBuilder {
     _drawLabelValue(
       g,
       'Invoice No :',
-      '${invoice.invNo}   Date : ${invoice.invDate}',
+      '${invoice.invNo}   Date : ${DateFormatUtils.displayDdMmYyyy(invoice.invDate)}',
       Rect.fromLTWH(8, y + 7, leftColW - 16, 15),
       fonts,
       darkBrush,
@@ -255,7 +256,7 @@ abstract final class PdfInvoiceBuilder {
     _drawLabelValue(
       g,
       'Challan No :',
-      '${invoice.challanNo}   Date : ${invoice.challanDate}',
+      '${invoice.challanNo}   Date : ${DateFormatUtils.displayDdMmYyyy(invoice.challanDate)}',
       Rect.fromLTWH(8, y + 25, leftColW - 16, 15),
       fonts,
       darkBrush,
@@ -274,7 +275,7 @@ abstract final class PdfInvoiceBuilder {
     _drawLabelValue(
       g,
       'Date & Time of Supply :',
-      invoice.supplyDt,
+      DateFormatUtils.displayDdMmYyyy(invoice.supplyDt),
       Rect.fromLTWH(leftColW + 8, y + 17, rightColW - 16, 13),
       fonts,
       darkBrush,
@@ -401,7 +402,7 @@ abstract final class PdfInvoiceBuilder {
 
       final List<String> cells = <String>[
         slText,
-        item.orderNoDate,
+        _normalizeOrderDateText(item.orderNoDate),
         item.description,
         item.hsnCode,
         qtyCell,
@@ -743,6 +744,17 @@ abstract final class PdfInvoiceBuilder {
       bounds: Rect.fromLTWH(12, y, width - 24, height),
       format: PdfStringFormat(alignment: PdfTextAlignment.center),
     );
+  }
+
+  static String _normalizeOrderDateText(String raw) {
+    final RegExpMatch? match = RegExp(
+      r'^(.*?DT\.?\s*)(\d{1,2}[-./]\d{1,2}[-./]\d{4})(.*)$',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (match == null) {
+      return raw;
+    }
+    return '${match.group(1)!}${DateFormatUtils.displayDdMmYyyy(match.group(2)!)}${match.group(3)!}';
   }
 
   static void _drawLabelValue(

@@ -104,9 +104,14 @@ class InvoiceRepo {
       if (explicitInvNo != null && explicitInvNo.trim().isNotEmpty) {
         invNo = explicitInvNo.trim();
       } else {
+        final String railwayDivision =
+            consignee.railwayDivision.trim().isNotEmpty
+            ? consignee.railwayDivision
+            : receiver.railwayDivision;
         invNo = await _companyRepo.allocateNextInvoiceNumber(
           companyId: companyId,
           financialYear: financialYear ?? seller.currentFy,
+          railwayDivision: railwayDivision,
         );
       }
 

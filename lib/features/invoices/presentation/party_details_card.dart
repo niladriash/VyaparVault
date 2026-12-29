@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/indian_states.dart';
+import '../../../core/constants/railway_divisions.dart';
 
 /// Read-only card displaying all details of a selected Consignee or Receiver
 /// (either live master data on drafts or frozen JSON snapshot on `SIGNED`
@@ -114,6 +115,15 @@ class PartyDetailsCard extends StatelessWidget {
               ),
               _detailRow('Phone', _str('phone'), theme, colors),
               _detailRow('Email', _str('email'), theme, colors),
+              if (_str('railway_division').isNotEmpty)
+                _detailRow(
+                  'Railway Div',
+                  RailwayDivisions.byCode(_str('railway_division')) != null
+                      ? '${_str('railway_division')} - ${RailwayDivisions.byCode(_str('railway_division'))!.name}'
+                      : _str('railway_division'),
+                  theme,
+                  colors,
+                ),
             ],
           ],
         ),

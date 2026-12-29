@@ -29,6 +29,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late bool _isShared;
   late final TextEditingController _shortNameCtrl;
+  late final TextEditingController _specsCtrl;
   late final TextEditingController _descriptionCtrl;
   late final TextEditingController _hsnCtrl;
   late final TextEditingController _unitCtrl;
@@ -43,6 +44,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     final ProductRecord? p = widget.existing;
     _isShared = p != null && p.companyId == null;
     _shortNameCtrl = TextEditingController(text: p?.shortName ?? '');
+    _specsCtrl = TextEditingController(text: p?.specs ?? '');
     _descriptionCtrl = TextEditingController(text: p?.fullDescription ?? '');
     _hsnCtrl = TextEditingController(text: p?.hsnCode ?? '');
     _unitCtrl = TextEditingController(text: p?.defaultUnit ?? 'NOS');
@@ -64,6 +66,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
   @override
   void dispose() {
     _shortNameCtrl.dispose();
+    _specsCtrl.dispose();
     _descriptionCtrl.dispose();
     _hsnCtrl.dispose();
     _unitCtrl.dispose();
@@ -96,6 +99,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
         await repo.create(
           companyId: scopedCompanyId,
           shortName: _shortNameCtrl.text.trim(),
+          specs: _specsCtrl.text.trim(),
           fullDescription: _descriptionCtrl.text.trim(),
           hsnCode: _hsnCtrl.text.trim(),
           defaultUnit: _unitCtrl.text.trim().toUpperCase(),
@@ -112,6 +116,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
             originDeviceId: existing.originDeviceId,
             companyId: scopedCompanyId,
             shortName: _shortNameCtrl.text.trim(),
+            specs: _specsCtrl.text.trim(),
             fullDescription: _descriptionCtrl.text.trim(),
             hsnCode: _hsnCtrl.text.trim(),
             defaultUnit: _unitCtrl.text.trim().toUpperCase(),
@@ -150,6 +155,14 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                   controller: _shortNameCtrl,
                   decoration: const InputDecoration(labelText: 'Short Name *'),
                   validator: _required,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _specsCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Specs / Drawing Alteration (optional)',
+                    helperText: 'Displayed as: Product Name - (Specs)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextFormField(

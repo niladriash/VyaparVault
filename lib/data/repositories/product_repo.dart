@@ -20,6 +20,7 @@ class ProductRepo {
     String? id,
     String? companyId,
     required String shortName,
+    String specs = '',
     required String fullDescription,
     required String hsnCode,
     required String defaultUnit,
@@ -37,6 +38,7 @@ class ProductRepo {
         originDeviceId: deviceId,
         companyId: companyId,
         shortName: shortName,
+        specs: specs.trim(),
         fullDescription: fullDescription,
         hsnCode: hsnCode,
         defaultUnit: defaultUnit,
@@ -48,9 +50,9 @@ class ProductRepo {
       await _db.customInsert(
         'INSERT INTO products ('
         'id, updated_at_utc, sync_version, origin_device_id, deleted_at_utc, '
-        'company_id, short_name, full_description, hsn_code, default_unit, '
+        'company_id, short_name, specs, full_description, hsn_code, default_unit, '
         'default_rate_paise, default_gst_bps, default_fwd_paise'
-        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         variables: <Variable<Object>>[
           Variable.withString(record.id),
           Variable.withInt(record.updatedAtUtc),
@@ -58,6 +60,7 @@ class ProductRepo {
           Variable.withString(record.originDeviceId),
           Variable<String>(record.companyId),
           Variable.withString(record.shortName),
+          Variable.withString(record.specs),
           Variable.withString(record.fullDescription),
           Variable.withString(record.hsnCode),
           Variable.withString(record.defaultUnit),
@@ -90,6 +93,7 @@ class ProductRepo {
         deletedAtUtc: product.deletedAtUtc,
         companyId: product.companyId,
         shortName: product.shortName,
+        specs: product.specs.trim(),
         fullDescription: product.fullDescription,
         hsnCode: product.hsnCode,
         defaultUnit: product.defaultUnit,
@@ -101,7 +105,7 @@ class ProductRepo {
       await _db.customUpdate(
         'UPDATE products SET '
         'updated_at_utc = ?, sync_version = ?, company_id = ?, short_name = ?, '
-        'full_description = ?, hsn_code = ?, default_unit = ?, '
+        'specs = ?, full_description = ?, hsn_code = ?, default_unit = ?, '
         'default_rate_paise = ?, default_gst_bps = ?, default_fwd_paise = ? '
         'WHERE id = ? AND deleted_at_utc IS NULL',
         variables: <Variable<Object>>[
@@ -109,6 +113,7 @@ class ProductRepo {
           Variable.withInt(updated.syncVersion),
           Variable<String>(updated.companyId),
           Variable.withString(updated.shortName),
+          Variable.withString(updated.specs),
           Variable.withString(updated.fullDescription),
           Variable.withString(updated.hsnCode),
           Variable.withString(updated.defaultUnit),
@@ -178,10 +183,11 @@ class ProductRepo {
       'SELECT * FROM products '
       'WHERE deleted_at_utc IS NULL '
       'AND (company_id IS NULL OR company_id = ?) '
-      "AND (? = '%%' OR lower(short_name) LIKE ? OR lower(hsn_code) LIKE ? OR lower(full_description) LIKE ?) "
-      'ORDER BY short_name ASC',
+      "AND (? = '%%' OR lower(short_name) LIKE ? OR lower(specs) LIKE ? OR lower(hsn_code) LIKE ? OR lower(full_description) LIKE ?) "
+      'ORDER BY short_name ASC, specs ASC',
       variables: <Variable<Object>>[
         Variable.withString(companyId),
+        Variable.withString(term),
         Variable.withString(term),
         Variable.withString(term),
         Variable.withString(term),
@@ -199,6 +205,7 @@ class ProductRepo {
     deletedAtUtc: row.readNullable<int>('deleted_at_utc'),
     companyId: row.readNullable<String>('company_id'),
     shortName: row.read<String>('short_name'),
+    specs: row.read<String>('specs'),
     fullDescription: row.read<String>('full_description'),
     hsnCode: row.read<String>('hsn_code'),
     defaultUnit: row.read<String>('default_unit'),

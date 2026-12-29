@@ -29,6 +29,7 @@ class PartyRepo {
     String phone = '',
     String email = '',
     String? defaultReceiverId,
+    String railwayDivision = '',
   }) async {
     return _db.transaction(() async {
       final String deviceId = await _db.getDeviceId();
@@ -49,14 +50,15 @@ class PartyRepo {
         phone: phone,
         email: email,
         defaultReceiverId: defaultReceiverId,
+        railwayDivision: railwayDivision.trim().toUpperCase(),
       );
 
       await _db.customInsert(
         'INSERT INTO parties ('
         'id, updated_at_utc, sync_version, origin_device_id, deleted_at_utc, '
         'company_id, role, name, address, state_name, state_code, gstin, '
-        'default_pos, phone, email, default_receiver_id'
-        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'default_pos, phone, email, default_receiver_id, railway_division'
+        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         variables: <Variable<Object>>[
           Variable.withString(record.id),
           Variable.withInt(record.updatedAtUtc),
@@ -73,6 +75,7 @@ class PartyRepo {
           Variable.withString(record.phone),
           Variable.withString(record.email),
           Variable<String>(record.defaultReceiverId),
+          Variable.withString(record.railwayDivision),
         ],
       );
 
@@ -108,13 +111,15 @@ class PartyRepo {
         phone: party.phone,
         email: party.email,
         defaultReceiverId: party.defaultReceiverId,
+        railwayDivision: party.railwayDivision.trim().toUpperCase(),
       );
 
       await _db.customUpdate(
         'UPDATE parties SET '
         'updated_at_utc = ?, sync_version = ?, company_id = ?, role = ?, '
         'name = ?, address = ?, state_name = ?, state_code = ?, gstin = ?, '
-        'default_pos = ?, phone = ?, email = ?, default_receiver_id = ? '
+        'default_pos = ?, phone = ?, email = ?, default_receiver_id = ?, '
+        'railway_division = ? '
         'WHERE id = ? AND deleted_at_utc IS NULL',
         variables: <Variable<Object>>[
           Variable.withInt(updated.updatedAtUtc),
@@ -130,6 +135,7 @@ class PartyRepo {
           Variable.withString(updated.phone),
           Variable.withString(updated.email),
           Variable<String>(updated.defaultReceiverId),
+          Variable.withString(updated.railwayDivision),
           Variable.withString(updated.id),
         ],
       );
@@ -227,5 +233,6 @@ class PartyRepo {
     phone: row.read<String>('phone'),
     email: row.read<String>('email'),
     defaultReceiverId: row.readNullable<String>('default_receiver_id'),
+    railwayDivision: row.read<String>('railway_division'),
   );
 }

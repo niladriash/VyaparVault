@@ -34,6 +34,7 @@ final class PartyRecord {
     this.phone = '',
     this.email = '',
     this.defaultReceiverId,
+    this.railwayDivision = '',
   });
 
   final String id;
@@ -52,6 +53,7 @@ final class PartyRecord {
   final String phone;
   final String email;
   final String? defaultReceiverId;
+  final String railwayDivision;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
@@ -70,6 +72,7 @@ final class PartyRecord {
     'phone': phone,
     'email': email,
     'default_receiver_id': defaultReceiverId,
+    'railway_division': railwayDivision,
   };
 
   /// Frozen party snapshot stored on invoices.
@@ -84,5 +87,6 @@ final class PartyRecord {
     'default_pos': defaultPos,
     'phone': phone,
     'email': email,
+    'railway_division': railwayDivision,
   };
 }

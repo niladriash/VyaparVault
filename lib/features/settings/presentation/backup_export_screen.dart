@@ -26,7 +26,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
   final TextEditingController _passphraseCtrl = TextEditingController();
   final TextEditingController _monthCtrl = TextEditingController(
     text:
-        '${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().year}',
+        '${DateTime.now().month.toString().padLeft(2, '0')}/${DateTime.now().year}',
   );
   bool _busy = false;
   String? _statusMessage;
@@ -208,7 +208,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                     controller: _monthCtrl,
                     enabled: !_busy,
                     decoration: const InputDecoration(
-                      labelText: 'Month filter (MM-YYYY, blank = all)',
+                      labelText: 'Month filter (MM/YYYY, blank = all)',
                     ),
                   ),
                 ),

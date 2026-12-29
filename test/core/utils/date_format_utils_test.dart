@@ -3,14 +3,21 @@ import 'package:gst_billing_suite/core/utils/date_format_utils.dart';
 
 void main() {
   group('DateFormatUtils', () {
-    test('formats dates and timestamps as DD-MM-YYYY / DD-MM-YYYY HH:mm', () {
+    test('formats dates and timestamps as DD/MM/YYYY / DD/MM/YYYY HH:mm', () {
       final DateTime dt = DateTime(2026, 4, 5);
-      expect(DateFormatUtils.formatDdMmYyyy(dt), '05-04-2026');
-      expect(DateFormatUtils.formatDdMmYyyyTime(dt, 9, 7), '05-04-2026 09:07');
+      expect(DateFormatUtils.formatDdMmYyyy(dt), '05/04/2026');
+      expect(DateFormatUtils.formatDdMmYyyyTime(dt, 9, 7), '05/04/2026 09:07');
       expect(
         DateFormatUtils.todayDdMmYyyy(),
-        matches(RegExp(r'^\d{2}-\d{2}-\d{4}$')),
+        matches(RegExp(r'^\d{2}/\d{2}/\d{4}$')),
       );
+      expect(DateFormatUtils.displayDdMmYyyy('05.04.2026'), '05/04/2026');
+      expect(DateFormatUtils.displayDdMmYyyy('05-04-2026'), '05/04/2026');
+      expect(
+        DateFormatUtils.displayDdMmYyyy('05-04-2026 14:35'),
+        '05/04/2026 14:35',
+      );
+      expect(DateFormatUtils.displayDdMmYyyy('invalid'), 'invalid');
     });
 
     test('parses DD-MM-YYYY, legacy DD.MM.YYYY, DD/MM/YYYY, and HH:mm', () {

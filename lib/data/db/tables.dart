@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS parties (
   default_pos TEXT NOT NULL,
   phone TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
-  default_receiver_id TEXT REFERENCES parties(id) ON DELETE SET NULL
+  default_receiver_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
+  railway_division TEXT NOT NULL DEFAULT ''
 )''',
     '''
 CREATE TABLE IF NOT EXISTS products (
@@ -99,6 +100,7 @@ CREATE TABLE IF NOT EXISTS products (
   deleted_at_utc INTEGER,
   company_id TEXT REFERENCES companies(id) ON DELETE RESTRICT,
   short_name TEXT NOT NULL,
+  specs TEXT NOT NULL DEFAULT '',
   full_description TEXT NOT NULL,
   hsn_code TEXT NOT NULL,
   default_unit TEXT NOT NULL,

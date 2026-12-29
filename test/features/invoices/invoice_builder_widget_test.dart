@@ -129,7 +129,7 @@ void main() {
     expect(find.text('9830011223'), findsOneWidget);
     expect(find.text('billing@linked.example'), findsOneWidget);
 
-    // Date fields default to DD-MM-YYYY.
+    // Date fields default to DD/MM/YYYY.
     final TextField invDateField = tester.widget<TextField>(
       find.descendant(
         of: find.byKey(const Key('invoice_date_field')),
@@ -137,7 +137,7 @@ void main() {
       ),
     );
     expect(invDateField.readOnly, isTrue);
-    expect(invDateField.controller!.text, matches(RegExp(r'^\d{2}-\d{2}-\d{4}$')));
+    expect(invDateField.controller!.text, matches(RegExp(r'^\d{2}/\d{2}/\d{4}$')));
 
     // Fill custom item and tick "Save to Product Master".
     await tester.enterText(

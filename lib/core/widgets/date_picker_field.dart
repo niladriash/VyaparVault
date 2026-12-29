@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/date_format_utils.dart';
 
-/// Reusable text field with a calendar date picker outputting **`DD-MM-YYYY`**
-/// (or **`DD-MM-YYYY HH:mm`** when [includeTime] is `true`).
+/// Reusable text field with a calendar date picker outputting **`DD/MM/YYYY`**
+/// (or **`DD/MM/YYYY HH:mm`** when [includeTime] is `true`).
 class DatePickerField extends StatelessWidget {
   /// Creates a [DatePickerField].
   const DatePickerField({
@@ -62,7 +62,7 @@ class DatePickerField extends StatelessWidget {
       onTap: enabled ? () => _pick(context) : null,
       decoration: InputDecoration(
         labelText: labelText,
-        hintText: includeTime ? 'DD-MM-YYYY HH:mm' : 'DD-MM-YYYY',
+        hintText: includeTime ? 'DD/MM/YYYY HH:mm' : 'DD/MM/YYYY',
         suffixIcon: enabled
             ? IconButton(
                 tooltip: 'Pick $labelText',

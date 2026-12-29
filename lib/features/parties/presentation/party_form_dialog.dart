@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/indian_states.dart';
+import '../../../core/constants/railway_divisions.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/structured_address_fields.dart';
 import '../../../data/models/company_record.dart';
@@ -38,6 +39,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
   late final TextEditingController _pincodeCtrl;
   late String _stateCode;
   late String _posCode;
+  late String _railwayDivision;
   late final TextEditingController _gstinCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _emailCtrl;
@@ -59,6 +61,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
     _pincodeCtrl = TextEditingController(text: parsedAddr.pincode);
     _stateCode = p?.stateCode ?? widget.activeCompany.stateCode;
     _posCode = p?.defaultPos ?? _stateCode;
+    _railwayDivision = p?.railwayDivision ?? '';
     _gstinCtrl = TextEditingController(text: p?.gstin ?? '');
     _phoneCtrl = TextEditingController(text: p?.phone ?? '');
     _emailCtrl = TextEditingController(text: p?.email ?? '');
@@ -114,6 +117,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
           phone: _phoneCtrl.text.trim(),
           email: _emailCtrl.text.trim(),
           defaultReceiverId: linkedReceiver,
+          railwayDivision: _railwayDivision,
         );
       } else {
         await repo.update(
@@ -133,6 +137,7 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
             phone: _phoneCtrl.text.trim(),
             email: _emailCtrl.text.trim(),
             defaultReceiverId: linkedReceiver,
+            railwayDivision: _railwayDivision,
           ),
         );
       }
@@ -185,6 +190,41 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
                     if (value != null) {
                       setState(() => _role = value);
                     }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  key: const Key('party_railway_division_field'),
+                  isExpanded: true,
+                  initialValue:
+                      _railwayDivision.isEmpty ||
+                          RailwayDivisions.byCode(_railwayDivision) != null
+                      ? (_railwayDivision.isEmpty
+                            ? ''
+                            : RailwayDivisions.byCode(_railwayDivision)!.code)
+                      : '',
+                  decoration: const InputDecoration(
+                    labelText: 'Railway Division (optional)',
+                    helperText:
+                        'If set, invoice numbers use Prefix/Division/FY/No.',
+                  ),
+                  items: <DropdownMenuItem<String>>[
+                    const DropdownMenuItem<String>(
+                      value: '',
+                      child: Text('None / Non-Railway'),
+                    ),
+                    ...RailwayDivisions.all.map(
+                      (RailwayDivision d) => DropdownMenuItem<String>(
+                        value: d.code,
+                        child: Text(
+                          '${d.code} - ${d.name}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (String? value) {
+                    setState(() => _railwayDivision = value ?? '');
                   },
                 ),
                 const SizedBox(height: 10),

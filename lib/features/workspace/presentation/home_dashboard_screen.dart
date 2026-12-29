@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_brand.dart';
+import '../../../core/utils/date_format_utils.dart';
 import '../../../core/utils/indian_currency.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
@@ -407,7 +408,9 @@ class HomeDashboardScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  subtitle: Text('${inv.invDate} • ${inv.taxType}'),
+                  subtitle: Text(
+                    '${DateFormatUtils.displayDdMmYyyy(inv.invDate)} • ${inv.taxType}',
+                  ),
                   trailing: Wrap(
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,

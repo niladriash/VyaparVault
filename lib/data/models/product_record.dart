@@ -8,6 +8,7 @@ final class ProductRecord {
     this.deletedAtUtc,
     this.companyId,
     required this.shortName,
+    this.specs = '',
     required this.fullDescription,
     required this.hsnCode,
     required this.defaultUnit,
@@ -23,7 +24,14 @@ final class ProductRecord {
   final int? deletedAtUtc;
   final String? companyId;
   final String shortName;
+  final String specs;
   final String fullDescription;
+
+  /// Canonical UI display label: `Product Name - (Specs)` when [specs] is set.
+  String get displayName {
+    final String s = specs.trim();
+    return s.isEmpty ? shortName : '$shortName - ($s)';
+  }
   final String hsnCode;
   final String defaultUnit;
   final int defaultRatePaise;
@@ -38,6 +46,7 @@ final class ProductRecord {
     'deleted_at_utc': deletedAtUtc,
     'company_id': companyId,
     'short_name': shortName,
+    'specs': specs,
     'full_description': fullDescription,
     'hsn_code': hsnCode,
     'default_unit': defaultUnit,

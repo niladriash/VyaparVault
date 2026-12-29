@@ -241,6 +241,7 @@ class CompanyRepo {
   Future<String> allocateNextInvoiceNumber({
     required String companyId,
     required String financialYear,
+    String railwayDivision = '',
     int padWidth = 4,
   }) async {
     return _db.transaction(() async {
@@ -278,6 +279,7 @@ class CompanyRepo {
 
       return formatInvoiceNumber(
         prefix: company.invPrefix,
+        railwayDivision: railwayDivision,
         financialYear: financialYear,
         deviceSeriesTag: company.deviceSeriesTag,
         sequence: issuedSeq,
@@ -309,19 +311,34 @@ class CompanyRepo {
     return rows.map(_mapRow).toList(growable: false);
   }
 
-  /// Formats an invoice number with optional device series tag.
+  /// Formats an invoice number with optional Railway Division and device tag.
+  ///
+  /// - With division: `PREFIX/DIV/FY/SERIAL` (avoids duplicating `DIV` if
+  ///   `prefix` already ends with `/DIV`).
+  /// - Without division: `PREFIX/FY/SERIAL`.
   static String formatInvoiceNumber({
     required String prefix,
     required String financialYear,
     required String deviceSeriesTag,
     required int sequence,
+    String railwayDivision = '',
     int padWidth = 4,
   }) {
     final String cleanPrefix = prefix.trim().replaceAll(RegExp(r'/+$'), '');
+    final String cleanDiv = railwayDivision
+        .trim()
+        .replaceAll(RegExp(r'/+'), '')
+        .toUpperCase();
     final String padded = sequence.toString().padLeft(padWidth, '0');
     final String tag = deviceSeriesTag.trim();
     final String serial = tag.isEmpty ? padded : '$tag-$padded';
-    return '$cleanPrefix/$financialYear/$serial';
+
+    if (cleanDiv.isEmpty ||
+        cleanPrefix.toUpperCase().endsWith('/$cleanDiv') ||
+        cleanPrefix.toUpperCase() == cleanDiv) {
+      return '$cleanPrefix/$financialYear/$serial';
+    }
+    return '$cleanPrefix/$cleanDiv/$financialYear/$serial';
   }
 
   static CompanyRecord _mapRow(QueryRow row) => CompanyRecord(

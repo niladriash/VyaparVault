@@ -87,6 +87,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     .where((ProductRecord p) {
                       return q.isEmpty ||
                           p.shortName.toLowerCase().contains(q) ||
+                          p.specs.toLowerCase().contains(q) ||
+                          p.displayName.toLowerCase().contains(q) ||
                           p.hsnCode.toLowerCase().contains(q) ||
                           p.fullDescription.toLowerCase().contains(q);
                     })
@@ -111,7 +113,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           spacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            Text(product.shortName),
+                            Text(product.displayName),
                             Chip(
                               label: Text('HSN ${product.hsnCode}'),
                               visualDensity: VisualDensity.compact,

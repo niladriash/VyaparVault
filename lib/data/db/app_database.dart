@@ -86,7 +86,7 @@ class AppDatabase extends GeneratedDatabase {
   );
 
   /// Current production database schema version.
-  static const int currentSchemaVersion = 1;
+  static const int currentSchemaVersion = 2;
 
   static final RegExp _hex64Pattern = RegExp(r'^[0-9a-f]{64}$');
 
@@ -120,6 +120,16 @@ class AppDatabase extends GeneratedDatabase {
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
+      await _ensureColumnExists(
+        table: DbTables.parties,
+        column: 'railway_division',
+        definition: "TEXT NOT NULL DEFAULT ''",
+      );
+      await _ensureColumnExists(
+        table: DbTables.products,
+        column: 'specs',
+        definition: "TEXT NOT NULL DEFAULT ''",
+      );
       await _ensureDeviceMetaRow();
     },
   );
@@ -171,6 +181,29 @@ class AppDatabase extends GeneratedDatabase {
     }
     for (final String trigger in DbTriggers.createStatements) {
       await customStatement(trigger);
+    }
+  }
+
+  Future<void> _ensureColumnExists({
+    required String table,
+    required String column,
+    required String definition,
+  }) async {
+    // Allowlist table/column identifiers so PRAGMA/ALTER stay safe.
+    final bool allowed =
+        (table == DbTables.parties && column == 'railway_division') ||
+        (table == DbTables.products && column == 'specs');
+    if (!allowed) {
+      throw ArgumentError('Unsupported migration column: $table.$column');
+    }
+    final List<QueryRow> cols = await customSelect(
+      'PRAGMA table_info($table)',
+    ).get();
+    final bool exists = cols.any(
+      (QueryRow r) => r.read<String>('name') == column,
+    );
+    if (!exists) {
+      await customStatement('ALTER TABLE $table ADD COLUMN $column $definition');
     }
   }
 

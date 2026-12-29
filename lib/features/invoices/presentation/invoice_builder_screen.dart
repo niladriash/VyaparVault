@@ -140,11 +140,19 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     final InvoiceRecord? inv = widget.existing;
     final String today = DateFormatUtils.todayDdMmYyyy();
 
-    _invDateCtrl = TextEditingController(text: inv?.invDate ?? today);
+    _invDateCtrl = TextEditingController(
+      text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.invDate),
+    );
     _challanNoCtrl = TextEditingController(text: inv?.challanNo ?? '');
-    _challanDateCtrl = TextEditingController(text: inv?.challanDate ?? today);
+    _challanDateCtrl = TextEditingController(
+      text: inv == null
+          ? today
+          : DateFormatUtils.displayDdMmYyyy(inv.challanDate),
+    );
     _vehicleNoCtrl = TextEditingController(text: inv?.vehicleNo ?? '');
-    _supplyDtCtrl = TextEditingController(text: inv?.supplyDt ?? today);
+    _supplyDtCtrl = TextEditingController(
+      text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.supplyDt),
+    );
     _fwdMode = inv?.fwdMode == 'FLAT' ? FwdMode.flat : FwdMode.perUnit;
     _fwdRateCtrl = TextEditingController(
       text: inv == null
@@ -176,7 +184,9 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
               productId: item.productId,
               isCustom: item.productId == null,
               poNo: poNo,
-              poDate: poDate,
+              poDate: poDate.isEmpty
+                  ? ''
+                  : DateFormatUtils.displayDdMmYyyy(poDate),
               description: item.description,
               hsnCode: item.hsnCode,
               qtyText: item.qtyDecimal,
@@ -953,7 +963,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         (ProductRecord p) => DropdownMenuItem<String>(
                           value: p.id,
                           child: Text(
-                            '${p.shortName} (HSN ${p.hsnCode})',
+                            '${p.displayName} (HSN ${p.hsnCode})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -971,7 +981,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                           setState(() {
                             line
                               ..productId = prod.id
-                              ..shortName = prod.shortName
+                              ..shortName = prod.displayName
                               ..description = prod.fullDescription
                               ..hsnCode = prod.hsnCode
                               ..unit = prod.defaultUnit
@@ -1026,7 +1036,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                           : () => _pickPoDate(line),
                       decoration: InputDecoration(
                         labelText: 'PO Date',
-                        hintText: 'DD-MM-YYYY',
+                        hintText: 'DD/MM/YYYY',
                         suffixIcon: _isReadOnly
                             ? null
                             : IconButton(
