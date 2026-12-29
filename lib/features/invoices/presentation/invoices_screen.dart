@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/utils/date_format_utils.dart';
 import '../../../core/utils/indian_currency.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/models/company_record.dart';
@@ -24,14 +26,154 @@ import '../../workspace/application/workspace_providers.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_preview_screen.dart';
 
-/// Lists invoices for the active company with Preview, Edit/View, Sign, and
-/// Delete Draft actions.
-class InvoicesScreen extends ConsumerWidget {
+/// Supported sort orders for the invoices list.
+enum _InvoiceSort {
+  dateDesc('Date (Newest)'),
+  dateAsc('Date (Oldest)'),
+  fyDesc('FY (Newest)'),
+  fyAsc('FY (Oldest)'),
+  invNoAsc('Invoice No. (A–Z)'),
+  amountDesc('Net Amount (High–Low)');
+
+  const _InvoiceSort(this.label);
+  final String label;
+}
+
+/// Lists invoices for the active company with search, Financial Year filter,
+/// status chips, sorting, Preview, Edit/View, optional DSC Sign, and Delete
+/// Draft actions.
+class InvoicesScreen extends ConsumerStatefulWidget {
   /// Creates an [InvoicesScreen].
   const InvoicesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<InvoicesScreen> createState() => _InvoicesScreenState();
+}
+
+class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  String? _selectedFy;
+  InvoiceStatus? _statusFilter;
+  _InvoiceSort _sort = _InvoiceSort.dateDesc;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  static Map<String, Object?> _decodeSnapshot(String rawJson) {
+    try {
+      final Object? decoded = jsonDecode(rawJson);
+      if (decoded is Map<String, Object?>) {
+        return decoded;
+      }
+    } catch (_) {
+      // Ignore malformed snapshots during display/search.
+    }
+    return const <String, Object?>{};
+  }
+
+  static String _partyField(String rawJson, String key) {
+    final Object? value = _decodeSnapshot(rawJson)[key];
+    return value is String ? value.trim() : '';
+  }
+
+  static String _fyOf(InvoiceRecord inv) =>
+      DateFormatUtils.financialYearFromString(inv.invDate) ?? '';
+
+  List<String> _availableFys(List<InvoiceRecord> invoices) {
+    final Set<String> fys = <String>{};
+    for (final InvoiceRecord inv in invoices) {
+      final String fy = _fyOf(inv);
+      if (fy.isNotEmpty) {
+        fys.add(fy);
+      }
+    }
+    final List<String> sorted = fys.toList()
+      ..sort((String a, String b) => b.compareTo(a));
+    return sorted;
+  }
+
+  List<InvoiceRecord> _filterAndSort(List<InvoiceRecord> invoices) {
+    final String q = _searchQuery.trim().toLowerCase();
+    final List<InvoiceRecord> filtered = invoices.where((InvoiceRecord inv) {
+      if (_statusFilter != null && inv.status != _statusFilter) {
+        return false;
+      }
+      if (_selectedFy != null && _fyOf(inv) != _selectedFy) {
+        return false;
+      }
+      if (q.isEmpty) {
+        return true;
+      }
+      final String receiverName = _partyField(inv.receiverSnapshotJson, 'name');
+      final String receiverGstin = _partyField(
+        inv.receiverSnapshotJson,
+        'gstin',
+      );
+      final String consigneeName = _partyField(
+        inv.consigneeSnapshotJson,
+        'name',
+      );
+      final String consigneeGstin = _partyField(
+        inv.consigneeSnapshotJson,
+        'gstin',
+      );
+      final String haystack = <String>[
+        inv.invNo,
+        inv.invDate,
+        inv.taxType,
+        receiverName,
+        receiverGstin,
+        consigneeName,
+        consigneeGstin,
+      ].join(' ').toLowerCase();
+      return haystack.contains(q);
+    }).toList();
+
+    int compareDates(InvoiceRecord a, InvoiceRecord b) {
+      final DateTime? da = DateFormatUtils.tryParseDate(a.invDate);
+      final DateTime? db = DateFormatUtils.tryParseDate(b.invDate);
+      if (da != null && db != null) {
+        final int cmp = da.compareTo(db);
+        if (cmp != 0) {
+          return cmp;
+        }
+      } else if (da != null) {
+        return 1;
+      } else if (db != null) {
+        return -1;
+      }
+      final int updatedCmp = a.updatedAtUtc.compareTo(b.updatedAtUtc);
+      return updatedCmp != 0 ? updatedCmp : a.invNo.compareTo(b.invNo);
+    }
+
+    filtered.sort((InvoiceRecord a, InvoiceRecord b) {
+      switch (_sort) {
+        case _InvoiceSort.dateDesc:
+          return compareDates(b, a);
+        case _InvoiceSort.dateAsc:
+          return compareDates(a, b);
+        case _InvoiceSort.fyDesc:
+          final int fyCmp = _fyOf(b).compareTo(_fyOf(a));
+          return fyCmp != 0 ? fyCmp : compareDates(b, a);
+        case _InvoiceSort.fyAsc:
+          final int fyCmp = _fyOf(a).compareTo(_fyOf(b));
+          return fyCmp != 0 ? fyCmp : compareDates(a, b);
+        case _InvoiceSort.invNoAsc:
+          return a.invNo.compareTo(b.invNo);
+        case _InvoiceSort.amountDesc:
+          final int amtCmp = b.netPaise.compareTo(a.netPaise);
+          return amtCmp != 0 ? amtCmp : compareDates(b, a);
+      }
+    });
+    return filtered;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final CompanyRecord? company = ref.watch(activeCompanyProvider);
     final AsyncValue<List<InvoiceRecord>> invoicesAsync = ref.watch(
       activeInvoicesProvider,
@@ -61,114 +203,275 @@ class InvoicesScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Expanded(
             child: invoicesAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (Object err, _) =>
                   Center(child: Text('Failed to load invoices: $err')),
-              data: (List<InvoiceRecord> invoices) {
-                if (invoices.isEmpty) {
+              data: (List<InvoiceRecord> allInvoices) {
+                if (allInvoices.isEmpty) {
                   return const Center(child: Text('No invoices yet.'));
                 }
-                return ListView.separated(
-                  itemCount: invoices.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (BuildContext context, int index) {
-                    final InvoiceRecord inv = invoices[index];
-                    final bool isSigned = inv.status == InvoiceStatus.signed;
-                    return Card(
-                      child: ListTile(
-                        leading: Icon(
-                          isSigned
-                              ? Icons.verified_outlined
-                              : Icons.edit_document,
-                          color: isSigned ? colors.primary : colors.outline,
+                final List<String> fys = _availableFys(allInvoices);
+                final String? effectiveFy =
+                    (_selectedFy != null && fys.contains(_selectedFy))
+                    ? _selectedFy
+                    : null;
+                final List<InvoiceRecord> invoices = _filterAndSort(
+                  allInvoices,
+                );
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 280,
+                          child: TextField(
+                            key: const Key('invoice_search_field'),
+                            controller: _searchCtrl,
+                            onChanged: (String v) =>
+                                setState(() => _searchQuery = v),
+                            decoration: InputDecoration(
+                              hintText: 'Search invoice no., party, GSTIN...',
+                              prefixIcon: const Icon(Icons.search, size: 18),
+                              suffixIcon: _searchQuery.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear search',
+                                      icon: const Icon(Icons.close, size: 16),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                    ),
+                              isDense: true,
+                            ),
+                          ),
                         ),
-                        title: Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: <Widget>[
-                            Text(inv.invNo),
-                            Chip(
-                              label: Text(inv.status.dbValue),
-                              visualDensity: VisualDensity.compact,
+                        SizedBox(
+                          width: 140,
+                          child: DropdownButtonFormField<String?>(
+                            key: const Key('invoice_fy_filter'),
+                            isExpanded: true,
+                            initialValue: effectiveFy,
+                            decoration: const InputDecoration(
+                              labelText: 'Financial Year',
+                              isDense: true,
                             ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${inv.invDate} • ${inv.taxType} • '
-                          'Net: Rs. ${IndianCurrency.formatPaise(inv.netPaise)}',
-                        ),
-                        trailing: Wrap(
-                          spacing: 4,
-                          children: <Widget>[
-                            IconButton(
-                              tooltip: isSigned
-                                  ? 'Download PDF'
-                                  : 'Download PDF (Unsigned)',
-                              icon: const Icon(Icons.download_outlined),
-                              onPressed: () => _downloadPdf(context, ref, inv),
-                            ),
-                            IconButton(
-                              tooltip: 'Email Invoice',
-                              icon: const Icon(Icons.email_outlined),
-                              onPressed: () => _emailInvoice(
-                                context,
-                                ref,
-                                company,
-                                inv,
+                            items: <DropdownMenuItem<String?>>[
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('All FY'),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: 'Share on WhatsApp',
-                              icon: const Icon(Icons.chat_outlined),
-                              onPressed: () => _shareWhatsApp(
-                                context,
-                                ref,
-                                company,
-                                inv,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Preview PDF',
-                              icon: const Icon(Icons.picture_as_pdf_outlined),
-                              onPressed: () => _preview(context, ref, inv),
-                            ),
-                            if (!isSigned)
-                              IconButton(
-                                tooltip: 'Sign with eMudhra DSC (Optional)',
-                                icon: const Icon(Icons.draw_outlined),
-                                onPressed: () => _signInvoice(context, ref, inv),
-                              ),
-                            IconButton(
-                              tooltip: isSigned ? 'View invoice' : 'Edit draft',
-                              icon: Icon(
-                                isSigned
-                                    ? Icons.visibility_outlined
-                                    : Icons.edit_outlined,
-                              ),
-                              onPressed: () => _openBuilder(
-                                context,
-                                ref,
-                                company,
-                                existing: inv,
-                              ),
-                            ),
-                            if (!isSigned)
-                              IconButton(
-                                tooltip: 'Delete draft',
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: colors.error,
+                              ...fys.map(
+                                (String fy) => DropdownMenuItem<String?>(
+                                  value: fy,
+                                  child: Text('FY $fy'),
                                 ),
-                                onPressed: () => _deleteDraft(ref, inv.id),
                               ),
-                          ],
+                            ],
+                            onChanged: (String? value) =>
+                                setState(() => _selectedFy = value),
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                        SizedBox(
+                          width: 195,
+                          child: DropdownButtonFormField<_InvoiceSort>(
+                            key: const Key('invoice_sort_dropdown'),
+                            isExpanded: true,
+                            initialValue: _sort,
+                            decoration: const InputDecoration(
+                              labelText: 'Sort By',
+                              isDense: true,
+                            ),
+                            items: _InvoiceSort.values
+                                .map(
+                                  (_InvoiceSort s) =>
+                                      DropdownMenuItem<_InvoiceSort>(
+                                        value: s,
+                                        child: Text(
+                                          s.label,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                )
+                                .toList(growable: false),
+                            onChanged: (_InvoiceSort? value) {
+                              if (value != null) {
+                                setState(() => _sort = value);
+                              }
+                            },
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: const Text('All'),
+                          selected: _statusFilter == null,
+                          onSelected: (_) =>
+                              setState(() => _statusFilter = null),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Draft'),
+                          selected: _statusFilter == InvoiceStatus.draft,
+                          onSelected: (_) => setState(
+                            () => _statusFilter = InvoiceStatus.draft,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Signed'),
+                          selected: _statusFilter == InvoiceStatus.signed,
+                          onSelected: (_) => setState(
+                            () => _statusFilter = InvoiceStatus.signed,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: invoices.isEmpty
+                          ? const Center(
+                              child: Text('No invoices match your filters.'),
+                            )
+                          : ListView.separated(
+                              itemCount: invoices.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (BuildContext context, int index) {
+                                final InvoiceRecord inv = invoices[index];
+                                final bool isSigned =
+                                    inv.status == InvoiceStatus.signed;
+                                final String receiverName = _partyField(
+                                  inv.receiverSnapshotJson,
+                                  'name',
+                                );
+                                final String fy = _fyOf(inv);
+                                final String subtitle = <String>[
+                                  if (receiverName.isNotEmpty) receiverName,
+                                  inv.invDate,
+                                  if (fy.isNotEmpty) 'FY $fy',
+                                  inv.taxType,
+                                  'Net: Rs. ${IndianCurrency.formatPaise(inv.netPaise)}',
+                                ].join(' • ');
+
+                                return Card(
+                                  child: ListTile(
+                                    leading: Icon(
+                                      isSigned
+                                          ? Icons.verified_outlined
+                                          : Icons.edit_document,
+                                      color: isSigned
+                                          ? colors.primary
+                                          : colors.outline,
+                                    ),
+                                    title: Wrap(
+                                      spacing: 8,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: <Widget>[
+                                        Text(inv.invNo),
+                                        Chip(
+                                          label: Text(inv.status.dbValue),
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Text(
+                                      subtitle,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Wrap(
+                                      spacing: 4,
+                                      children: <Widget>[
+                                        IconButton(
+                                          tooltip: isSigned
+                                              ? 'Download PDF'
+                                              : 'Download PDF (Unsigned)',
+                                          icon: const Icon(
+                                            Icons.download_outlined,
+                                          ),
+                                          onPressed: () =>
+                                              _downloadPdf(context, ref, inv),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Email Invoice',
+                                          icon: const Icon(
+                                            Icons.email_outlined,
+                                          ),
+                                          onPressed: () => _emailInvoice(
+                                            context,
+                                            ref,
+                                            company,
+                                            inv,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Share on WhatsApp',
+                                          icon: const Icon(Icons.chat_outlined),
+                                          onPressed: () => _shareWhatsApp(
+                                            context,
+                                            ref,
+                                            company,
+                                            inv,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Preview PDF',
+                                          icon: const Icon(
+                                            Icons.picture_as_pdf_outlined,
+                                          ),
+                                          onPressed: () =>
+                                              _preview(context, ref, inv),
+                                        ),
+                                        if (!isSigned)
+                                          IconButton(
+                                            tooltip:
+                                                'Sign with eMudhra DSC (Optional)',
+                                            icon: const Icon(
+                                              Icons.draw_outlined,
+                                            ),
+                                            onPressed: () =>
+                                                _signInvoice(context, ref, inv),
+                                          ),
+                                        IconButton(
+                                          tooltip: isSigned
+                                              ? 'View invoice'
+                                              : 'Edit draft',
+                                          icon: Icon(
+                                            isSigned
+                                                ? Icons.visibility_outlined
+                                                : Icons.edit_outlined,
+                                          ),
+                                          onPressed: () => _openBuilder(
+                                            context,
+                                            ref,
+                                            company,
+                                            existing: inv,
+                                          ),
+                                        ),
+                                        if (!isSigned)
+                                          IconButton(
+                                            tooltip: 'Delete draft',
+                                            icon: Icon(
+                                              Icons.delete_outline,
+                                              color: colors.error,
+                                            ),
+                                            onPressed: () =>
+                                                _deleteDraft(ref, inv.id),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -184,12 +487,15 @@ class InvoicesScreen extends ConsumerWidget {
     CompanyRecord company, {
     InvoiceRecord? existing,
   }) async {
-    final List<PartyRecord> parties =
-        await ref.read(activePartiesProvider.future);
-    final List<ProductRecord> products =
-        await ref.read(activeProductsProvider.future);
+    final List<PartyRecord> parties = await ref.read(
+      activePartiesProvider.future,
+    );
+    final List<ProductRecord> products = await ref.read(
+      activeProductsProvider.future,
+    );
     final InvoiceRepo? invoiceRepo = ref.read(invoiceRepoProvider);
-    final List<InvoiceItemRecord> items = (existing == null || invoiceRepo == null)
+    final List<InvoiceItemRecord> items =
+        (existing == null || invoiceRepo == null)
         ? const <InvoiceItemRecord>[]
         : await invoiceRepo.getItems(existing.id);
 
@@ -240,12 +546,15 @@ class InvoicesScreen extends ConsumerWidget {
     CompanyRecord company,
     InvoiceRecord invoice,
   ) async {
-    final List<PartyRecord> parties =
-        await ref.read(activePartiesProvider.future);
-    final String defaultEmail = parties
-        .where((PartyRecord p) => p.id == invoice.receiverId)
-        .map((PartyRecord p) => p.email)
-        .firstOrNull ?? '';
+    final List<PartyRecord> parties = await ref.read(
+      activePartiesProvider.future,
+    );
+    final String defaultEmail =
+        parties
+            .where((PartyRecord p) => p.id == invoice.receiverId)
+            .map((PartyRecord p) => p.email)
+            .firstOrNull ??
+        '';
     if (!context.mounted) {
       return;
     }
@@ -289,12 +598,15 @@ class InvoicesScreen extends ConsumerWidget {
       _snack(context, 'WhatsApp desktop sharing is currently Windows-only.');
       return;
     }
-    final List<PartyRecord> parties =
-        await ref.read(activePartiesProvider.future);
-    final String defaultPhone = parties
-        .where((PartyRecord p) => p.id == invoice.receiverId)
-        .map((PartyRecord p) => p.phone)
-        .firstOrNull ?? '';
+    final List<PartyRecord> parties = await ref.read(
+      activePartiesProvider.future,
+    );
+    final String defaultPhone =
+        parties
+            .where((PartyRecord p) => p.id == invoice.receiverId)
+            .map((PartyRecord p) => p.phone)
+            .firstOrNull ??
+        '';
     if (!context.mounted) {
       return;
     }
@@ -446,7 +758,9 @@ class InvoicesScreen extends ConsumerWidget {
     }
     final List<InvoiceItemRecord> items = await repo.getItems(invoice.id);
     final Directory supportDir = await getApplicationSupportDirectory();
-    final Directory signedDir = Directory(p.join(supportDir.path, 'signed_pdfs'));
+    final Directory signedDir = Directory(
+      p.join(supportDir.path, 'signed_pdfs'),
+    );
     final PdfSignerService signer = PdfSignerService(
       dscProvider: dsc,
       invoiceRepo: repo,
@@ -473,6 +787,8 @@ class InvoicesScreen extends ConsumerWidget {
   }
 
   static void _snack(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }

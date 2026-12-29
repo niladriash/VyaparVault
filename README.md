@@ -1,5 +1,7 @@
 # VyaparVault
 
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 **Offline-First Encrypted GST Billing for Windows**
 
 VyaparVault is a privacy-first, desktop GST Tax Invoice application built with **Flutter**, **Riverpod**, and **AES-256 encrypted SQLite (`SQLite3MultipleCiphers`)**. Designed for Indian B2B, industrial, and railway suppliers, it enforces exact integer-paise/`Decimal` tax calculations, exact A4 invoice PDF generation, **optional** hardware eMudhra USB DSC signing, direct TLS SMTP & WhatsApp dispatch, encrypted `.gstbak` backups, monthly GSTR-1 `.xlsx` exports, and opt-in zero-knowledge E2EE cloud sync.
@@ -197,4 +199,27 @@ The installer outputs to `dist\windows\VyaparVaultSetup_v1.0.1_x64.exe`.
 - **Optional Digital Signing:** Invoices can always be downloaded, printed, emailed, or shared on WhatsApp **without** a digital signature. Connecting an eMudhra USB token is strictly optional.
 - **Hardware Token Verification:** For final production validation of signed PDFs, verify the signed output in Adobe Acrobat Reader to confirm the green **"Signature Valid"** badge using your enrolled Class 3 DSC token.
 - **Platform Roadmap:** Windows (`.exe`) is the active target. OS-specific boundaries (`DscProvider`, `ShareProvider`, `CloudSyncProvider`) are already decoupled to support future Linux (`.AppImage`/`.deb` + PKCS#11) and Android (`.apk` + biometric auth) builds.
-- **Notice:** `VyaparVault` relies on `syncfusion_flutter_pdf` and `SQLite3MultipleCiphers`; review their respective licensing terms before commercial redistribution.
+- **Notice:** `VyaparVault` relies on `syncfusion_flutter_pdf` and `SQLite3MultipleCiphers`; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
+
+---
+
+## License
+
+```text
+Copyright 2026 niladriash
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+See [LICENSE](LICENSE) for the full Apache-2.0 text.
+Third-party dependency licenses (including `syncfusion_flutter_pdf` and `SQLite3MultipleCiphers`) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and viewable in-app under **Settings → Security & Appearance → Open-Source Licenses**.

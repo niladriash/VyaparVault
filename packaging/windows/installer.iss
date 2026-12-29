@@ -6,7 +6,7 @@
 
 #define MyAppName "VyaparVault"
 #ifndef MyAppVersion
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.1.0"
 #endif
 #define MyAppPublisher "VyaparVault"
 #define MyAppExeName "gst_billing_suite.exe"

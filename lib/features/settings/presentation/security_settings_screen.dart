@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/application/auth_controller.dart';
+import 'credits_card.dart';
+import 'software_update_card.dart';
 import 'theme_mode_toggle.dart';
 
 /// Security and appearance settings screen (Password change, Idle Timeout, Theme).
@@ -182,6 +184,10 @@ class _SecuritySettingsScreenState
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          const SoftwareUpdateCard(),
+          const SizedBox(height: 16),
+          const CreditsCard(),
         ],
       ),
     );

@@ -26,7 +26,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
   final TextEditingController _passphraseCtrl = TextEditingController();
   final TextEditingController _monthCtrl = TextEditingController(
     text:
-        '${DateTime.now().month.toString().padLeft(2, '0')}.${DateTime.now().year}',
+        '${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().year}',
   );
   bool _busy = false;
   String? _statusMessage;
@@ -93,8 +93,15 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
         company.id,
       );
       final List<GstrInvoiceBundle> bundles = <GstrInvoiceBundle>[];
+      final String normalizedFilter = monthFilter
+          .replaceAll('.', '-')
+          .replaceAll('/', '-');
       for (final InvoiceRecord inv in invoices) {
-        if (monthFilter.isNotEmpty && !inv.invDate.contains(monthFilter)) {
+        final String normalizedInvDate = inv.invDate
+            .replaceAll('.', '-')
+            .replaceAll('/', '-');
+        if (normalizedFilter.isNotEmpty &&
+            !normalizedInvDate.contains(normalizedFilter)) {
           continue;
         }
         final List<InvoiceItemRecord> items = await invoiceRepo.getItems(
@@ -201,7 +208,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                     controller: _monthCtrl,
                     enabled: !_busy,
                     decoration: const InputDecoration(
-                      labelText: 'Month filter (MM.YYYY, blank = all)',
+                      labelText: 'Month filter (MM-YYYY, blank = all)',
                     ),
                   ),
                 ),

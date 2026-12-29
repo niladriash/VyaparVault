@@ -79,21 +79,25 @@ void main() {
       companyId: seller.id,
       role: PartyRole.receiver,
       name: 'Linked Receiver',
-      address: 'Kolkata',
+      address: '42 Park Street, Kolkata',
       stateName: 'West Bengal',
       stateCode: '19',
       gstin: _gstin('19RECDE1234F1Z'),
       defaultPos: '19',
+      phone: '9830011223',
+      email: 'billing@linked.example',
     );
     final PartyRecord consignee = await partyRepo.create(
       companyId: seller.id,
       role: PartyRole.consignee,
       name: 'Bihar Depot',
-      address: 'Patna',
+      address: '10 Station Road, Patna',
       stateName: 'Bihar',
       stateCode: '10',
       gstin: _gstin('10CONDE1234F1Z'),
       defaultPos: '10',
+      phone: '9431099887',
+      email: 'depot@bihar.example',
       defaultReceiverId: receiver.id,
     );
 
@@ -112,12 +116,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Pick consignee -> default receiver auto-fills.
+    // Pick consignee -> default receiver auto-fills & full read-only cards appear.
     await tester.tap(find.byKey(const Key('consignee_picker')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bihar Depot (10)').last);
     await tester.pumpAndSettle();
     expect(find.text('Linked Receiver (19)'), findsOneWidget);
+    expect(find.text('10 Station Road, Patna'), findsOneWidget);
+    expect(find.text('9431099887'), findsOneWidget);
+    expect(find.text('depot@bihar.example'), findsOneWidget);
+    expect(find.text('42 Park Street, Kolkata'), findsOneWidget);
+    expect(find.text('9830011223'), findsOneWidget);
+    expect(find.text('billing@linked.example'), findsOneWidget);
+
+    // Date fields default to DD-MM-YYYY.
+    final TextField invDateField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('invoice_date_field')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(invDateField.readOnly, isTrue);
+    expect(invDateField.controller!.text, matches(RegExp(r'^\d{2}-\d{2}-\d{4}$')));
 
     // Fill custom item and tick "Save to Product Master".
     await tester.enterText(
@@ -249,6 +269,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('SIGNED - Read Only'), findsOneWidget);
+    expect(find.text('Frozen Snapshot'), findsNWidgets(2));
     expect(find.text('Save Draft'), findsNothing);
     expect(find.text('Add Line'), findsNothing);
     expect(find.text('Save to Product Master'), findsNothing);

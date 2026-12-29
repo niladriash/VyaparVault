@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/indian_states.dart';
+import '../../../core/utils/date_format_utils.dart';
 import '../../../core/utils/gst_calculator.dart';
 import '../../../core/utils/indian_currency.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/date_picker_field.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/models/party_record.dart';
@@ -16,6 +20,7 @@ import '../../../services/pdf/pdf_export_service.dart';
 import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../workspace/application/workspace_providers.dart';
 import 'invoice_preview_screen.dart';
+import 'party_details_card.dart';
 
 final class _EditableLine {
   _EditableLine({
@@ -133,10 +138,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   void initState() {
     super.initState();
     final InvoiceRecord? inv = widget.existing;
-    final DateTime now = DateTime.now();
-    final String today =
-        '${now.day.toString().padLeft(2, '0')}.'
-        '${now.month.toString().padLeft(2, '0')}.${now.year}';
+    final String today = DateFormatUtils.todayDdMmYyyy();
 
     _invDateCtrl = TextEditingController(text: inv?.invDate ?? today);
     _challanNoCtrl = TextEditingController(text: inv?.challanNo ?? '');
@@ -453,6 +455,31 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     }
   }
 
+  Map<String, Object?>? _resolvePartySnapshot({
+    required String? partyId,
+    required String? frozenJson,
+  }) {
+    if (_isReadOnly && frozenJson != null && frozenJson.trim().isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(frozenJson);
+        if (decoded is Map<String, Object?>) {
+          return decoded;
+        }
+      } catch (_) {
+        // Fall through to master lookup if snapshot JSON is malformed.
+      }
+    }
+    if (partyId == null) {
+      return null;
+    }
+    for (final PartyRecord p in widget.parties) {
+      if (p.id == partyId) {
+        return p.toInvoiceSnapshot();
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -465,6 +492,14 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     final List<PartyRecord> consignees = widget.parties
         .where((PartyRecord p) => p.role != PartyRole.receiver)
         .toList(growable: false);
+    final Map<String, Object?>? consigneeSnapshot = _resolvePartySnapshot(
+      partyId: _consigneeId,
+      frozenJson: widget.existing?.consigneeSnapshotJson,
+    );
+    final Map<String, Object?>? receiverSnapshot = _resolvePartySnapshot(
+      partyId: _receiverId,
+      frozenJson: widget.existing?.receiverSnapshotJson,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -574,18 +609,52 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints constraints) {
+                      final Widget consigneeCard = PartyDetailsCard(
+                        key: const Key('consignee_details_card'),
+                        title: 'Consignee Details (Shipped To)',
+                        snapshot: consigneeSnapshot,
+                        isFrozenSnapshot: _isReadOnly,
+                      );
+                      final Widget receiverCard = PartyDetailsCard(
+                        key: const Key('receiver_details_card'),
+                        title: 'Receiver Details (Billed To)',
+                        snapshot: receiverSnapshot,
+                        isFrozenSnapshot: _isReadOnly,
+                      );
+                      if (constraints.maxWidth >= 680) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Expanded(child: consigneeCard),
+                            const SizedBox(width: 12),
+                            Expanded(child: receiverCard),
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          consigneeCard,
+                          const SizedBox(height: 10),
+                          receiverCard,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
                     children: <Widget>[
                       SizedBox(
-                        width: 160,
-                        child: TextField(
+                        width: 170,
+                        child: DatePickerField(
+                          key: const Key('invoice_date_field'),
                           controller: _invDateCtrl,
                           enabled: !_isReadOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Invoice Date',
-                          ),
+                          labelText: 'Invoice Date',
                         ),
                       ),
                       SizedBox(
@@ -599,13 +668,12 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 160,
-                        child: TextField(
+                        width: 170,
+                        child: DatePickerField(
+                          key: const Key('challan_date_field'),
                           controller: _challanDateCtrl,
                           enabled: !_isReadOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Challan Date',
-                          ),
+                          labelText: 'Challan Date',
                         ),
                       ),
                       SizedBox(
@@ -619,13 +687,13 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 180,
-                        child: TextField(
+                        width: 210,
+                        child: DatePickerField(
+                          key: const Key('supply_date_field'),
                           controller: _supplyDtCtrl,
                           enabled: !_isReadOnly,
-                          decoration: const InputDecoration(
-                            labelText: 'Supply Date & Time',
-                          ),
+                          includeTime: true,
+                          labelText: 'Supply Date & Time',
                         ),
                       ),
                       SizedBox(
@@ -947,14 +1015,18 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                     ),
                   ),
                   SizedBox(
-                    width: 165,
+                    width: 175,
                     child: TextFormField(
                       key: ValueKey<String>('podate_${index}_${line.poDate}'),
                       initialValue: line.poDate,
                       enabled: !_isReadOnly,
+                      readOnly: true,
+                      onTap: _isReadOnly
+                          ? null
+                          : () => _pickPoDate(line),
                       decoration: InputDecoration(
                         labelText: 'PO Date',
-                        hintText: 'DD.MM.YYYY',
+                        hintText: 'DD-MM-YYYY',
                         suffixIcon: _isReadOnly
                             ? null
                             : IconButton(
@@ -963,24 +1035,9 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                                   Icons.calendar_today_outlined,
                                   size: 16,
                                 ),
-                                onPressed: () async {
-                                  final DateTime? picked = await showDatePicker(
-                                    context: context,
-                                    initialDate: DateTime.now(),
-                                    firstDate: DateTime(2000),
-                                    lastDate: DateTime(2100),
-                                  );
-                                  if (picked != null && mounted) {
-                                    final String formatted =
-                                        '${picked.day.toString().padLeft(2, '0')}.'
-                                        '${picked.month.toString().padLeft(2, '0')}.'
-                                        '${picked.year}';
-                                    setState(() => line.poDate = formatted);
-                                  }
-                                },
+                                onPressed: () => _pickPoDate(line),
                               ),
                       ),
-                      onChanged: (String v) => line.poDate = v,
                     ),
                   ),
                   SizedBox(
@@ -1031,6 +1088,20 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _pickPoDate(_EditableLine line) async {
+    final DateTime initial =
+        DateFormatUtils.tryParseDate(line.poDate) ?? DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => line.poDate = DateFormatUtils.formatDdMmYyyy(picked));
+    }
   }
 
   Widget _summaryRow(
