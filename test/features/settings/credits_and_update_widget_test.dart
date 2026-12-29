@@ -25,7 +25,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Credits & Licenses'), findsOneWidget);
+    expect(find.textContaining('Niladri Ash'), findsWidgets);
     expect(find.textContaining('niladriash'), findsWidgets);
+    expect(find.text('Author'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
     expect(find.text('Releases'), findsOneWidget);
     expect(find.text('Open-Source Licenses'), findsOneWidget);

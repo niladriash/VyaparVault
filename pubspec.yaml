@@ -1,7 +1,7 @@
 name: gst_billing_suite
 description: "VyaparVault — Offline-First Encrypted GST Billing Suite for Windows."
 publish_to: 'none'
-version: 1.3.0+6
+version: 1.3.1+7
 
 environment:
   sdk: ^3.14.4

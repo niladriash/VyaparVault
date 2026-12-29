@@ -16,7 +16,12 @@ class CreditsCard extends StatelessWidget {
       'https://github.com/niladriash/VyaparVault/releases';
 
   Future<void> _openAllowlistedUrl(BuildContext context, String url) async {
-    if (!url.startsWith(repoUrl)) {
+    const Set<String> allowed = <String>{
+      AppBrand.authorUrl,
+      repoUrl,
+      releasesUrl,
+    };
+    if (!allowed.contains(url)) {
       return;
     }
     bool opened = false;
@@ -83,7 +88,7 @@ class CreditsCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Created & maintained by niladriash • Apache-2.0',
+                        'Created & maintained by ${AppBrand.author} (${AppBrand.authorHandle}) • Apache-2.0',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -93,7 +98,7 @@ class CreditsCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'Copyright 2026 niladriash. Free and open-source software '
+              '${AppBrand.copyright}. Free and open-source software '
               'licensed under the Apache License, Version 2.0.\n'
               'Built with Flutter, Riverpod, Drift, SQLite3MultipleCiphers, '
               'and Syncfusion PDF.',
@@ -106,6 +111,12 @@ class CreditsCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: <Widget>[
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _openAllowlistedUrl(context, AppBrand.authorUrl),
+                  icon: const Icon(Icons.person_outline, size: 18),
+                  label: const Text('Author'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => _openAllowlistedUrl(context, repoUrl),
                   icon: const Icon(Icons.code_outlined, size: 18),
@@ -128,7 +139,7 @@ class CreditsCard extends StatelessWidget {
                         height: 48,
                       ),
                       applicationLegalese:
-                          'Copyright 2026 niladriash\n'
+                          '${AppBrand.copyright}\n'
                           'Licensed under the Apache License, Version 2.0',
                     );
                   },

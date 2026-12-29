@@ -764,6 +764,22 @@ h1 {
 .faq-list details[open] summary::after { content: "−"; }
 .faq-list details p { margin: 0.65rem 0 0; color: var(--muted); font-size: 0.92rem; }
 
+/* Author Card */
+.author-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  border-color: var(--border-strong);
+}
+.author-card h3 { font-size: 1.25rem; margin-bottom: 0.35rem; }
+.muted-handle { color: var(--accent-2); font-weight: 500; font-size: 1rem; }
+.author-card p { max-width: 60ch; }
+.author-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; }
+.footer-brand small a { color: var(--accent-2); text-decoration: none; }
+.footer-brand small a:hover { text-decoration: underline; }
+
 /* Footer */
 .site-footer {
   margin-top: 5rem;

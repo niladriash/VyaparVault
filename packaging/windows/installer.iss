@@ -6,9 +6,9 @@
 
 #define MyAppName "VyaparVault"
 #ifndef MyAppVersion
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.3.1"
 #endif
-#define MyAppPublisher "VyaparVault"
+#define MyAppPublisher "Niladri Ash (@niladriash)"
 #define MyAppExeName "gst_billing_suite.exe"
 #define BuildDir "..\..\build\windows\x64\runner\Release"
 
