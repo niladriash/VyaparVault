@@ -21,7 +21,7 @@ final class BuiltInvoicePdf {
     required this.signaturePageIndex,
   });
 
-  /// Raw PDF document bytes (A4, white background, crisp print-ready contrast).
+  /// Raw PDF document bytes (A4, monochrome black & white, print-ready).
   final Uint8List bytes;
 
   /// Exact bounding rectangle reserved for the optional eMudhra signature stamp.
@@ -34,19 +34,27 @@ final class BuiltInvoicePdf {
 final class _InvoiceFonts {
   const _InvoiceFonts({
     required this.title,
-    required this.heading,
+    required this.badge,
+    required this.section,
+    required this.label,
     required this.bodyBold,
     required this.body,
     required this.small,
     required this.smallBold,
+    required this.watermark,
+    required this.footer,
   });
 
   final PdfFont title;
-  final PdfFont heading;
+  final PdfFont badge;
+  final PdfFont section;
+  final PdfFont label;
   final PdfFont bodyBold;
   final PdfFont body;
   final PdfFont small;
   final PdfFont smallBold;
+  final PdfFont watermark;
+  final PdfFont footer;
 
   /// Loads Windows system **Calibri (Body)** when present, falling back to
   /// Helvetica cleanly on non-Windows environments (never bundles proprietary
@@ -59,12 +67,16 @@ final class _InvoiceFonts {
         final List<int> regularBytes = regularFile.readAsBytesSync();
         final List<int> boldBytes = boldFile.readAsBytesSync();
         return _InvoiceFonts(
-          title: PdfTrueTypeFont(boldBytes, 17, style: PdfFontStyle.bold),
-          heading: PdfTrueTypeFont(boldBytes, 10, style: PdfFontStyle.bold),
-          bodyBold: PdfTrueTypeFont(boldBytes, 8.6, style: PdfFontStyle.bold),
-          body: PdfTrueTypeFont(regularBytes, 8.4),
-          small: PdfTrueTypeFont(regularBytes, 7.6),
-          smallBold: PdfTrueTypeFont(boldBytes, 7.6, style: PdfFontStyle.bold),
+          title: PdfTrueTypeFont(boldBytes, 16.5, style: PdfFontStyle.bold),
+          badge: PdfTrueTypeFont(boldBytes, 9.5, style: PdfFontStyle.bold),
+          section: PdfTrueTypeFont(boldBytes, 7.0, style: PdfFontStyle.bold),
+          label: PdfTrueTypeFont(boldBytes, 6.2, style: PdfFontStyle.bold),
+          bodyBold: PdfTrueTypeFont(boldBytes, 8.3, style: PdfFontStyle.bold),
+          body: PdfTrueTypeFont(regularBytes, 8.1),
+          small: PdfTrueTypeFont(regularBytes, 7.2),
+          smallBold: PdfTrueTypeFont(boldBytes, 7.2, style: PdfFontStyle.bold),
+          watermark: PdfTrueTypeFont(boldBytes, 15, style: PdfFontStyle.bold),
+          footer: PdfTrueTypeFont(regularBytes, 6.8),
         );
       } catch (_) {
         // Fall through to standard font safely.
@@ -73,52 +85,72 @@ final class _InvoiceFonts {
     return _InvoiceFonts(
       title: PdfStandardFont(
         PdfFontFamily.helvetica,
-        15,
+        14.5,
         style: PdfFontStyle.bold,
       ),
-      heading: PdfStandardFont(
+      badge: PdfStandardFont(
         PdfFontFamily.helvetica,
-        9.5,
+        8.5,
+        style: PdfFontStyle.bold,
+      ),
+      section: PdfStandardFont(
+        PdfFontFamily.helvetica,
+        6.5,
+        style: PdfFontStyle.bold,
+      ),
+      label: PdfStandardFont(
+        PdfFontFamily.helvetica,
+        5.8,
         style: PdfFontStyle.bold,
       ),
       bodyBold: PdfStandardFont(
         PdfFontFamily.helvetica,
-        8.0,
+        7.8,
         style: PdfFontStyle.bold,
       ),
-      body: PdfStandardFont(PdfFontFamily.helvetica, 7.6),
-      small: PdfStandardFont(PdfFontFamily.helvetica, 6.8),
+      body: PdfStandardFont(PdfFontFamily.helvetica, 7.5),
+      small: PdfStandardFont(PdfFontFamily.helvetica, 6.6),
       smallBold: PdfStandardFont(
         PdfFontFamily.helvetica,
-        6.8,
+        6.6,
         style: PdfFontStyle.bold,
       ),
+      watermark: PdfStandardFont(
+        PdfFontFamily.helvetica,
+        14,
+        style: PdfFontStyle.bold,
+      ),
+      footer: PdfStandardFont(PdfFontFamily.helvetica, 6.3),
     );
   }
 }
 
-/// Builds modern, print-ready A4 GST Tax Invoice PDFs using **Calibri (Body)**
-/// (with Helvetica fallback) matching all 7 invoice bands.
+/// Builds modern, monochrome (black & white), print-ready A4 GST Tax Invoice
+/// PDFs with a diagonal repeating company-name watermark for tamper resistance.
 ///
-/// Dynamically expands Receiver/Consignee cards and line-item rows so long
-/// names and multi-line addresses are always displayed in full.
+/// Preserves **Calibri (Body)** typography (with Helvetica fallback), uniform
+/// page margins and section padding, `DD/MM/YYYY` dates, and full wrapping for
+/// long Receiver/Consignee names and multi-line addresses.
 abstract final class PdfInvoiceBuilder {
-  // A4 dimensions in PDF points (~210mm x 297mm) with ~10mm margins.
+  // A4 dimensions in PDF points (~210mm x 297mm) with uniform 10mm margins.
   static const Size _a4Size = Size(595.28, 841.89);
   static const double _margin = 28.0;
+  static const double _pad = 10.0;
+  static const double _footerStripH = 16.0;
   static const double _signatureBoxWidth = 170.0;
   static const double _signatureBoxHeight = 55.0;
 
-  // Modern corporate print palette (white paper background, dark slate ink).
-  static final PdfColor _inkDark = PdfColor(15, 23, 42); // Slate 900
-  static final PdfColor _inkMuted = PdfColor(71, 85, 105); // Slate 600
-  static final PdfColor _accent = PdfColor(30, 58, 138); // Deep Corporate Blue
-  static final PdfColor _surfaceTint = PdfColor(241, 245, 249); // Slate 100
-  static final PdfColor _netHighlight = PdfColor(239, 246, 255); // Blue 50
-  static final PdfColor _borderStrong = PdfColor(30, 41, 59); // Slate 800
-  static final PdfColor _borderSubtle = PdfColor(203, 213, 225); // Slate 300
+  // Strict monochrome black & white print palette.
+  static final PdfColor _black = PdfColor(10, 10, 10);
+  static final PdfColor _darkGray = PdfColor(64, 64, 64);
+  static final PdfColor _mutedGray = PdfColor(102, 102, 102);
+  static final PdfColor _borderStrong = PdfColor(17, 17, 17);
+  static final PdfColor _borderSubtle = PdfColor(191, 191, 191);
+  static final PdfColor _borderHairline = PdfColor(217, 217, 217);
+  static final PdfColor _surfaceTint = PdfColor(244, 244, 244);
+  static final PdfColor _white = PdfColor(255, 255, 255);
 
-  /// Renders [invoice] and [items] into a modern A4 GST Tax Invoice PDF.
+  /// Renders [invoice] and [items] into a modern B&W A4 GST Tax Invoice PDF.
   static Future<BuiltInvoicePdf> build({
     required InvoiceRecord invoice,
     required List<InvoiceItemRecord> items,
@@ -142,253 +174,348 @@ abstract final class PdfInvoiceBuilder {
     final PdfGraphics g = page.graphics;
     final Size clientSize = page.getClientSize();
     final double w = clientSize.width;
-    final double h = clientSize.height;
+    final double docH = clientSize.height - _footerStripH;
 
     final _InvoiceFonts fonts = _InvoiceFonts.load();
-    final PdfBrush darkBrush = PdfSolidBrush(_inkDark);
-    final PdfBrush mutedBrush = PdfSolidBrush(_inkMuted);
-    final PdfBrush accentBrush = PdfSolidBrush(_accent);
+    final PdfBrush blackBrush = PdfSolidBrush(_black);
+    final PdfBrush darkBrush = PdfSolidBrush(_darkGray);
+    final PdfBrush mutedBrush = PdfSolidBrush(_mutedGray);
     final PdfBrush tintBrush = PdfSolidBrush(_surfaceTint);
-    final PdfBrush netBrush = PdfSolidBrush(_netHighlight);
-    final PdfBrush whiteBrush = PdfSolidBrush(PdfColor(255, 255, 255));
+    final PdfBrush whiteBrush = PdfSolidBrush(_white);
     final PdfPen outerPen = PdfPen(_borderStrong, width: 1.0);
-    final PdfPen gridPen = PdfPen(_borderSubtle, width: 0.6);
-    final PdfPen accentPen = PdfPen(_accent, width: 1.2);
+    final PdfPen rulePen = PdfPen(_borderStrong, width: 0.85);
+    final PdfPen gridPen = PdfPen(_borderSubtle, width: 0.55);
+    final PdfPen hairPen = PdfPen(_borderHairline, width: 0.45);
 
-    // Outer crisp frame around the printable A4 area.
-    g.drawRectangle(
-      pen: outerPen,
-      bounds: Rect.fromLTWH(0, 0, w, h),
-    );
+    final String sellerName = _str(seller, 'name').trim().toUpperCase();
+    final String sellerAddress = _str(seller, 'address').trim();
+    final String sellerState = _str(seller, 'state_name').trim();
+    final String sellerStateCode = _str(seller, 'state_code').trim();
+    final String sellerEmail = _str(seller, 'email').trim();
+    final String sellerPhone = _str(seller, 'phone').trim();
+    final String sellerGstin = _str(seller, 'gstin').trim();
+    final String sellerPan = _str(seller, 'pan').trim();
 
-    // Top accent bar.
-    g.drawRectangle(
-      brush: accentBrush,
-      bounds: Rect.fromLTWH(0, 0, w, 4),
-    );
-
-    double y = 4;
-
-    // --- BAND 1: Modern Seller Header ---
-    final String sellerName = _str(seller, 'name').toUpperCase();
-    final String sellerAddress = _str(seller, 'address');
-    final String sellerEmail = _str(seller, 'email');
-    final String sellerPhone = _str(seller, 'phone');
-    final String sellerGstin = _str(seller, 'gstin');
-
-    final double titleBlockW = w - 24;
-    final double addrH = _measureHeight(
+    // Pre-calculate vertical geometry so subtle surface tints sit under the
+    // tamper-evident watermark while all foreground ink remains razor-sharp.
+    final double rightHeaderW = 166.0;
+    final double leftHeaderW = w - rightHeaderW - (_pad * 4);
+    final double sellerNameH = _measureHeight(
+      sellerName,
+      fonts.title,
+      leftHeaderW,
+    ).clamp(18.0, 44.0);
+    final double sellerAddrH = _measureHeight(
       sellerAddress,
       fonts.body,
-      titleBlockW,
-    ).clamp(12.0, 48.0);
-    final double band1Top = y + 8;
-    _drawCentered(g, sellerName, fonts.title, accentBrush, w, band1Top, 22);
-    final double addrY = band1Top + 21;
-    _drawCentered(g, sellerAddress, fonts.body, mutedBrush, w, addrY, addrH + 2);
-    final double contactY = addrY + addrH + 2;
-    _drawCentered(
-      g,
-      'Email ID: $sellerEmail   |   Mob No: $sellerPhone',
-      fonts.small,
-      mutedBrush,
-      w,
-      contactY,
-      12,
+      leftHeaderW,
+    ).clamp(11.0, 44.0);
+    final String contactLine = <String>[
+      if (sellerEmail.isNotEmpty) 'Email: $sellerEmail',
+      if (sellerPhone.isNotEmpty) 'Mob: $sellerPhone',
+    ].join('  |  ');
+    final String regLine = <String>[
+      if (sellerState.isNotEmpty || sellerStateCode.isNotEmpty)
+        'State: $sellerState${sellerStateCode.isNotEmpty ? ' ($sellerStateCode)' : ''}',
+      if (sellerPan.isNotEmpty) 'PAN: $sellerPan',
+    ].join('  |  ');
+    final double band1LeftH =
+        sellerNameH +
+        sellerAddrH +
+        (contactLine.isNotEmpty ? 12.0 : 0.0) +
+        (regLine.isNotEmpty ? 12.0 : 0.0) +
+        (_pad * 2) +
+        2.0;
+    final double band1H = band1LeftH < 78.0 ? 78.0 : band1LeftH;
+
+    const double band2RowH = 29.0;
+    const double band2H = band2RowH * 2;
+
+    final double halfW = w / 2;
+    final double partyInnerW = halfW - (_pad * 2);
+    final double receiverH = _measurePartyBlockHeight(
+      receiver,
+      partyInnerW,
+      fonts,
+    );
+    final double consigneeH = _measurePartyBlockHeight(
+      consignee,
+      partyInnerW,
+      fonts,
+    );
+    final double band3H = (receiverH > consigneeH ? receiverH : consigneeH)
+        .clamp(88.0, 190.0);
+
+    const double band5H = 128.0;
+    const double band6H = 30.0;
+    const double band7MinH = 104.0;
+    const double headerH = 22.0;
+
+    final double band1Y = 0;
+    final double band2Y = band1Y + band1H;
+    final double band3Y = band2Y + band2H;
+    final double band4Y = band3Y + band3H;
+    final double tableH =
+        (docH - band4Y - band5H - band6H - band7MinH).clamp(150.0, 420.0);
+    final double band5Y = band4Y + tableH;
+    final double band6Y = band5Y + band5H;
+    final double band7Y = band6Y + band6H;
+    final double band7H = docH - band7Y;
+
+    // 1. Subtle monochrome surface fills (below watermark).
+    g.drawRectangle(
+      brush: tintBrush,
+      bounds: Rect.fromLTWH(0.5, band2Y + 0.5, w - 1, band2H - 1),
+    );
+    g.drawRectangle(
+      brush: tintBrush,
+      bounds: Rect.fromLTWH(0.5, band4Y + 0.5, w - 1, headerH - 0.5),
+    );
+    g.drawRectangle(
+      brush: tintBrush,
+      bounds: Rect.fromLTWH(0.5, band6Y + 0.5, w - 1, band6H - 1),
     );
 
-    final double badgeRowY = contactY + 14;
-    // GST TAX INVOICE pill badge (centered).
-    const double badgeW = 136;
-    const double badgeH = 17;
+    // 2. Tamper-evident diagonal repeating Company Name watermark.
+    _drawWatermark(
+      g,
+      companyName: sellerName.isEmpty ? 'ORIGINAL TAX INVOICE' : sellerName,
+      area: Size(w, docH),
+      font: fonts.watermark,
+    );
+
+    // 3. Outer frame and top accent strip (strict monochrome black).
     g.drawRectangle(
-      brush: accentBrush,
-      bounds: Rect.fromLTWH((w - badgeW) / 2, badgeRowY, badgeW, badgeH),
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(0, 0, w, 3.0),
+    );
+    g.drawRectangle(
+      pen: outerPen,
+      bounds: Rect.fromLTWH(0, 0, w, docH),
+    );
+
+    // --- BAND 1: Modern Editorial Seller Header ---
+    double hy = band1Y + _pad + 1;
+    g.drawString(
+      sellerName,
+      fonts.title,
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(_pad, hy, leftHeaderW, sellerNameH),
+    );
+    hy += sellerNameH;
+    g.drawString(
+      sellerAddress,
+      fonts.body,
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(_pad, hy, leftHeaderW, sellerAddrH),
+    );
+    hy += sellerAddrH;
+    if (contactLine.isNotEmpty) {
+      g.drawString(
+        contactLine,
+        fonts.small,
+        brush: mutedBrush,
+        bounds: Rect.fromLTWH(_pad, hy, leftHeaderW, 11.5),
+      );
+      hy += 11.5;
+    }
+    if (regLine.isNotEmpty) {
+      g.drawString(
+        regLine,
+        fonts.smallBold,
+        brush: darkBrush,
+        bounds: Rect.fromLTWH(_pad, hy, leftHeaderW, 11.5),
+      );
+    }
+
+    // Right header block: GST TAX INVOICE solid black badge + GSTIN.
+    final double rhX = w - rightHeaderW - _pad;
+    const double badgeH = 22.0;
+    final double badgeY = band1Y + _pad + 2;
+    g.drawRectangle(
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(rhX, badgeY, rightHeaderW, badgeH),
     );
     g.drawString(
       'GST TAX INVOICE',
-      fonts.heading,
+      fonts.badge,
       brush: whiteBrush,
-      bounds: Rect.fromLTWH((w - badgeW) / 2, badgeRowY + 2, badgeW, badgeH - 2),
+      bounds: Rect.fromLTWH(rhX, badgeY, rightHeaderW, badgeH),
       format: PdfStringFormat(
         alignment: PdfTextAlignment.center,
         lineAlignment: PdfVerticalAlignment.middle,
       ),
     );
-    // Right-aligned GSTIN tag.
     g.drawString(
-      'GSTIN : $sellerGstin',
+      'ORIGINAL FOR RECIPIENT',
+      fonts.label,
+      brush: mutedBrush,
+      bounds: Rect.fromLTWH(rhX, badgeY + badgeH + 5, rightHeaderW, 10),
+      format: PdfStringFormat(alignment: PdfTextAlignment.right),
+    );
+    g.drawString(
+      'GSTIN',
+      fonts.label,
+      brush: mutedBrush,
+      bounds: Rect.fromLTWH(rhX, badgeY + badgeH + 19, rightHeaderW, 9),
+      format: PdfStringFormat(alignment: PdfTextAlignment.right),
+    );
+    g.drawString(
+      sellerGstin,
       fonts.bodyBold,
-      brush: darkBrush,
-      bounds: Rect.fromLTWH(8, badgeRowY + 2, w - 16, badgeH - 2),
-      format: PdfStringFormat(
-        alignment: PdfTextAlignment.right,
-        lineAlignment: PdfVerticalAlignment.middle,
-      ),
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(rhX, badgeY + badgeH + 28, rightHeaderW, 13),
+      format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
 
-    y = badgeRowY + badgeH + 8;
-    g.drawLine(accentPen, Offset(0, y), Offset(w, y));
+    g.drawLine(rulePen, Offset(0, band2Y), Offset(w, band2Y));
 
-    // --- BAND 2: Dispatch & Supply Metadata ---
-    final double leftColW = w * 0.46;
-    final double rightColW = w - leftColW;
-    const double band2H = 48;
-    g.drawRectangle(
-      brush: tintBrush,
-      bounds: Rect.fromLTWH(0.5, y + 0.5, w - 1, band2H - 1),
-    );
-    g.drawLine(gridPen, Offset(leftColW, y), Offset(leftColW, y + band2H));
-
+    // --- BAND 2: Structured 4-Column Metadata Grid ---
     final String posStateName =
         IndianStates.byCode(invoice.placeOfSupply)?.name ??
         invoice.placeOfSupply;
+    final List<double> metaWidths = <double>[
+      w * 0.28,
+      w * 0.22,
+      w * 0.28,
+      w * 0.22,
+    ];
+    final List<List<(String, String)>> metaRows = <List<(String, String)>>[
+      <(String, String)>[
+        ('INVOICE NO.', invoice.invNo),
+        ('INVOICE DATE', DateFormatUtils.displayDdMmYyyy(invoice.invDate)),
+        ('CHALLAN NO.', _orDash(invoice.challanNo)),
+        (
+          'CHALLAN DATE',
+          _orDash(DateFormatUtils.displayDdMmYyyy(invoice.challanDate)),
+        ),
+      ],
+      <(String, String)>[
+        ('PLACE OF SUPPLY', '${invoice.placeOfSupply} - $posStateName'),
+        ('VEHICLE NO.', _orDash(invoice.vehicleNo)),
+        (
+          'SUPPLY DATE & TIME',
+          _orDash(DateFormatUtils.displayDdMmYyyy(invoice.supplyDt)),
+        ),
+        ('TAX TYPE', invoice.taxType == 'IGST' ? 'IGST' : 'CGST + SGST'),
+      ],
+    ];
 
-    _drawLabelValue(
-      g,
-      'Invoice No :',
-      '${invoice.invNo}   Date : ${DateFormatUtils.displayDdMmYyyy(invoice.invDate)}',
-      Rect.fromLTWH(8, y + 7, leftColW - 16, 15),
-      fonts,
-      darkBrush,
-      mutedBrush,
-    );
-    _drawLabelValue(
-      g,
-      'Challan No :',
-      '${invoice.challanNo}   Date : ${DateFormatUtils.displayDdMmYyyy(invoice.challanDate)}',
-      Rect.fromLTWH(8, y + 25, leftColW - 16, 15),
-      fonts,
-      darkBrush,
-      mutedBrush,
-    );
+    for (int r = 0; r < metaRows.length; r++) {
+      final double ry = band2Y + (r * band2RowH);
+      if (r == 1) {
+        g.drawLine(gridPen, Offset(0, ry), Offset(w, ry));
+      }
+      double mx = 0;
+      for (int c = 0; c < metaRows[r].length; c++) {
+        final double cw = metaWidths[c];
+        if (c > 0) {
+          g.drawLine(hairPen, Offset(mx, ry), Offset(mx, ry + band2RowH));
+        }
+        final (String label, String value) = metaRows[r][c];
+        g.drawString(
+          label,
+          fonts.label,
+          brush: mutedBrush,
+          bounds: Rect.fromLTWH(mx + _pad, ry + 5, cw - (_pad * 1.6), 9),
+        );
+        g.drawString(
+          value,
+          fonts.bodyBold,
+          brush: blackBrush,
+          bounds: Rect.fromLTWH(mx + _pad, ry + 14, cw - (_pad * 1.6), 12),
+        );
+        mx += cw;
+      }
+    }
+    g.drawLine(rulePen, Offset(0, band3Y), Offset(w, band3Y));
 
-    _drawLabelValue(
-      g,
-      'Vehicle No :',
-      invoice.vehicleNo,
-      Rect.fromLTWH(leftColW + 8, y + 4, rightColW - 16, 13),
-      fonts,
-      darkBrush,
-      mutedBrush,
-    );
-    _drawLabelValue(
-      g,
-      'Date & Time of Supply :',
-      DateFormatUtils.displayDdMmYyyy(invoice.supplyDt),
-      Rect.fromLTWH(leftColW + 8, y + 17, rightColW - 16, 13),
-      fonts,
-      darkBrush,
-      mutedBrush,
-    );
-    _drawLabelValue(
-      g,
-      'Place of Supply :',
-      '${invoice.placeOfSupply} - $posStateName',
-      Rect.fromLTWH(leftColW + 8, y + 30, rightColW - 16, 13),
-      fonts,
-      darkBrush,
-      mutedBrush,
-    );
-    y += band2H;
-    g.drawLine(outerPen, Offset(0, y), Offset(w, y));
-
-    // --- BAND 3: Dynamic Receiver & Consignee Cards (Full Long Names!) ---
-    final double partyLeftInnerW = leftColW - 16;
-    final double partyRightInnerW = rightColW - 16;
-    final double receiverH = _measurePartyBlockHeight(
-      receiver,
-      partyLeftInnerW,
-      fonts,
-    );
-    final double consigneeH = _measurePartyBlockHeight(
-      consignee,
-      partyRightInnerW,
-      fonts,
-    );
-    final double band3H = (receiverH > consigneeH ? receiverH : consigneeH)
-        .clamp(84.0, 175.0);
-
-    g.drawLine(gridPen, Offset(leftColW, y), Offset(leftColW, y + band3H));
+    // --- BAND 3: Receiver & Consignee (Exact 50/50 Split, Full Wrapping) ---
+    g.drawLine(gridPen, Offset(halfW, band3Y), Offset(halfW, band4Y));
     _drawPartyBlock(
       g,
-      title: 'Details of Receiver (Billed to):-',
+      title: 'BILLED TO (RECEIVER)',
       party: receiver,
-      bounds: Rect.fromLTWH(8, y + 6, partyLeftInnerW, band3H - 10),
+      bounds: Rect.fromLTWH(_pad, band3Y + _pad - 1, partyInnerW, band3H - (_pad * 1.5)),
       fonts: fonts,
+      blackBrush: blackBrush,
       darkBrush: darkBrush,
       mutedBrush: mutedBrush,
-      accentBrush: accentBrush,
+      hairPen: hairPen,
     );
     _drawPartyBlock(
       g,
-      title: 'Details of Consignee (Shipped to):-',
+      title: 'SHIPPED TO (CONSIGNEE)',
       party: consignee,
       bounds: Rect.fromLTWH(
-        leftColW + 8,
-        y + 6,
-        partyRightInnerW,
-        band3H - 10,
+        halfW + _pad,
+        band3Y + _pad - 1,
+        partyInnerW,
+        band3H - (_pad * 1.5),
       ),
       fonts: fonts,
+      blackBrush: blackBrush,
       darkBrush: darkBrush,
       mutedBrush: mutedBrush,
-      accentBrush: accentBrush,
+      hairPen: hairPen,
     );
-    y += band3H;
-    g.drawLine(outerPen, Offset(0, y), Offset(w, y));
+    g.drawLine(rulePen, Offset(0, band4Y), Offset(w, band4Y));
 
     // --- BAND 4: Line Items Table (8 Columns) ---
-    const double footerReserved = 252.0; // Bands 5 + 6 + 7
-    final double tableH = (h - y - footerReserved).clamp(160.0, 420.0);
     final List<double> colWidths = <double>[
-      w * 0.06, // SL No.
-      w * 0.14, // Order No.
-      w * 0.27, // Product Name
-      w * 0.08, // HSNC
-      w * 0.14, // Quantity
-      w * 0.08, // Unit
-      w * 0.12, // Rate
-      w * 0.11, // Amount
+      w * 0.055, // SL
+      w * 0.145, // ORDER NO.
+      w * 0.275, // DESCRIPTION
+      w * 0.075, // HSN
+      w * 0.145, // QUANTITY
+      w * 0.075, // UNIT
+      w * 0.120, // RATE
+      w * 0.110, // AMOUNT
     ];
     final List<String> headers = <String>[
-      'SL No.',
-      'Order No.',
-      'Product Name',
-      'HSNC',
-      'Quantity',
-      'Unit',
-      'Rate',
-      'Amount',
+      'SL',
+      'ORDER NO.',
+      'DESCRIPTION',
+      'HSN',
+      'QUANTITY',
+      'UNIT',
+      'RATE',
+      'AMOUNT',
+    ];
+    final List<PdfTextAlignment> headerAligns = <PdfTextAlignment>[
+      PdfTextAlignment.center,
+      PdfTextAlignment.left,
+      PdfTextAlignment.left,
+      PdfTextAlignment.center,
+      PdfTextAlignment.center,
+      PdfTextAlignment.center,
+      PdfTextAlignment.right,
+      PdfTextAlignment.right,
     ];
 
-    const double headerH = 22;
-    g.drawRectangle(
-      brush: tintBrush,
-      bounds: Rect.fromLTWH(0.5, y + 0.5, w - 1, headerH - 0.5),
-    );
     double cx = 0;
     for (int i = 0; i < headers.length; i++) {
       g.drawString(
         headers[i],
-        fonts.bodyBold,
-        brush: darkBrush,
-        bounds: Rect.fromLTWH(cx + 2, y + 2, colWidths[i] - 4, headerH - 2),
+        fonts.section,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(cx + 5, band4Y + 2, colWidths[i] - 10, headerH - 2),
         format: PdfStringFormat(
-          alignment: PdfTextAlignment.center,
+          alignment: headerAligns[i],
           lineAlignment: PdfVerticalAlignment.middle,
         ),
       );
       cx += colWidths[i];
       if (i < headers.length - 1) {
-        g.drawLine(gridPen, Offset(cx, y), Offset(cx, y + tableH));
+        g.drawLine(hairPen, Offset(cx, band4Y), Offset(cx, band5Y));
       }
     }
-    g.drawLine(outerPen, Offset(0, y + headerH), Offset(w, y + headerH));
+    g.drawLine(rulePen, Offset(0, band4Y + headerH), Offset(w, band4Y + headerH));
 
-    double rowY = y + headerH + 6;
-    for (final InvoiceItemRecord item in items) {
-      if (rowY > y + tableH - 24) {
+    double rowY = band4Y + headerH + 7;
+    for (int idx = 0; idx < items.length; idx++) {
+      final InvoiceItemRecord item = items[idx];
+      if (rowY > band5Y - 24) {
         break;
       }
       final Decimal qtyDec = Decimal.tryParse(item.qtyDecimal) ?? Decimal.zero;
@@ -421,13 +548,13 @@ abstract final class PdfInvoiceBuilder {
         PdfTextAlignment.right,
       ];
 
-      double maxRowHeight = 28;
+      double maxRowHeight = 26;
       for (int c = 0; c < cells.length; c++) {
         final PdfFont f = c == 2 || c == 4 || c == 6 ? fonts.small : fonts.body;
         final double measured = _measureHeight(
           cells[c],
           f,
-          colWidths[c] - 8,
+          colWidths[c] - 10,
         );
         if (measured > maxRowHeight) {
           maxRowHeight = measured;
@@ -442,114 +569,122 @@ abstract final class PdfInvoiceBuilder {
         g.drawString(
           cells[c],
           f,
-          brush: darkBrush,
+          brush: c == 1 || c == 2 ? blackBrush : darkBrush,
           bounds: Rect.fromLTWH(
-            cellX + 4,
+            cellX + 5,
             rowY,
-            colWidths[c] - 8,
-            (y + tableH) - rowY - 4,
+            colWidths[c] - 10,
+            band5Y - rowY - 4,
           ),
           format: PdfStringFormat(alignment: aligns[c]),
         );
         cellX += colWidths[c];
       }
-      rowY += maxRowHeight + 8;
-      if (rowY < y + tableH - 4) {
-        g.drawLine(gridPen, Offset(0, rowY - 3), Offset(w, rowY - 3));
+      rowY += maxRowHeight + 9;
+      if (idx < items.length - 1 && rowY < band5Y - 6) {
+        g.drawLine(gridPen, Offset(0, rowY - 4), Offset(w, rowY - 4));
       }
     }
 
-    y += tableH;
-    g.drawLine(outerPen, Offset(0, y), Offset(w, y));
+    g.drawLine(rulePen, Offset(0, band5Y), Offset(w, band5Y));
 
-    // --- BAND 5: Bank Details & Tax Totals ---
-    const double band5H = 118;
-    g.drawLine(gridPen, Offset(leftColW, y), Offset(leftColW, y + band5H));
+    // --- BAND 5: Bank Details (Left 50%) & Tax Summary (Right 50%) ---
+    g.drawLine(gridPen, Offset(halfW, band5Y), Offset(halfW, band6Y));
     g.drawString(
-      'Bank Details :-',
-      fonts.bodyBold,
-      brush: accentBrush,
-      bounds: Rect.fromLTWH(8, y + 6, leftColW - 16, 13),
+      'BANK DETAILS',
+      fonts.section,
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(_pad, band5Y + 8, partyInnerW, 11),
     );
+    g.drawLine(
+      hairPen,
+      Offset(_pad, band5Y + 19),
+      Offset(halfW - _pad, band5Y + 19),
+    );
+
     final List<(String, String)> bankRows = <(String, String)>[
-      ('Bank Name :', _str(seller, 'bank_name')),
-      ('Branch Name :', _str(seller, 'branch_name')),
-      ('Account No :', _str(seller, 'account_no')),
-      ('IFSC Code :', _str(seller, 'ifsc')),
-      ('MICR Code :', _str(seller, 'micr')),
-      ('PAN NO :', _str(seller, 'pan')),
+      ('Bank Name', _str(seller, 'bank_name')),
+      ('Branch', _str(seller, 'branch_name')),
+      ('Account No.', _str(seller, 'account_no')),
+      ('IFSC Code', _str(seller, 'ifsc')),
+      ('MICR Code', _str(seller, 'micr')),
+      ('PAN No.', sellerPan),
     ];
     for (int i = 0; i < bankRows.length; i++) {
-      _drawLabelValue(
-        g,
+      final double ry = band5Y + 26 + (i * 15.5);
+      g.drawString(
         bankRows[i].$1,
-        bankRows[i].$2,
-        Rect.fromLTWH(8, y + 22 + (i * 15), leftColW - 16, 14),
-        fonts,
-        darkBrush,
-        mutedBrush,
+        fonts.smallBold,
+        brush: mutedBrush,
+        bounds: Rect.fromLTWH(_pad, ry, 54, 13),
+      );
+      g.drawString(
+        ': ${_orDash(bankRows[i].$2)}',
+        fonts.bodyBold,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(_pad + 54, ry, partyInnerW - 54, 13),
       );
     }
 
+    // Right column: tax & net payable summary.
     final bool isIgst = invoice.taxType == 'IGST';
     final String halfPct = IndianCurrency.formatGstBps(invoice.gstBps ~/ 2);
     final String fullPct = IndianCurrency.formatGstBps(invoice.gstBps);
     final String fwdLabel = invoice.fwdMode == 'PER_UNIT'
-        ? 'FWD Charges : Rs. ${IndianCurrency.formatPaise(invoice.fwdRatePaise)}'
+        ? 'FWD Charges (@ Rs. ${IndianCurrency.formatPaise(invoice.fwdRatePaise)}/unit)'
         : 'FWD Charges (Flat)';
 
     final List<(String, String, bool)> totalRows = <(String, String, bool)>[
-      ('Gross Amount :', IndianCurrency.formatPaise(invoice.grossPaise), false),
+      ('Gross Amount', IndianCurrency.formatPaise(invoice.grossPaise), false),
       (fwdLabel, IndianCurrency.formatPaise(invoice.fwdTotalPaise), false),
-      ('FRT Charges : Rs.', IndianCurrency.formatPaise(invoice.frtPaise), false),
-      ('TOTAL : Rs.', IndianCurrency.formatPaise(invoice.taxablePaise), true),
+      ('Freight Charges', IndianCurrency.formatPaise(invoice.frtPaise), false),
+      ('Taxable Value', IndianCurrency.formatPaise(invoice.taxablePaise), true),
       (
-        'CGST $halfPct% :',
-        isIgst ? '' : IndianCurrency.formatPaise(invoice.cgstPaise),
+        'CGST $halfPct%',
+        isIgst ? '—' : IndianCurrency.formatPaise(invoice.cgstPaise),
         false,
       ),
       (
-        'SGST $halfPct% :',
-        isIgst ? '' : IndianCurrency.formatPaise(invoice.sgstPaise),
+        'SGST $halfPct%',
+        isIgst ? '—' : IndianCurrency.formatPaise(invoice.sgstPaise),
         false,
       ),
       (
-        'IGST $fullPct% :',
-        isIgst ? IndianCurrency.formatPaise(invoice.igstPaise) : '',
+        'IGST $fullPct%',
+        isIgst ? IndianCurrency.formatPaise(invoice.igstPaise) : '—',
         false,
       ),
-      ('Net Amount :', IndianCurrency.formatPaise(invoice.netPaise), true),
     ];
 
+    const double totRowH = 14.0;
     for (int i = 0; i < totalRows.length; i++) {
       final (String label, String val, bool bold) = totalRows[i];
-      final double ry = y + 3 + (i * 14);
-      final bool isNet = i == totalRows.length - 1;
-      if (isNet) {
+      final double ry = band5Y + 7 + (i * totRowH);
+      if (bold) {
         g.drawRectangle(
-          brush: netBrush,
-          bounds: Rect.fromLTWH(leftColW + 0.5, ry, rightColW - 1, 17),
+          brush: tintBrush,
+          bounds: Rect.fromLTWH(halfW + 0.5, ry, halfW - 1, totRowH),
         );
-        g.drawLine(accentPen, Offset(leftColW, ry), Offset(w, ry));
+        g.drawLine(gridPen, Offset(halfW, ry), Offset(w, ry));
+        g.drawLine(gridPen, Offset(halfW, ry + totRowH), Offset(w, ry + totRowH));
       }
-      final PdfFont rowFont = bold ? fonts.bodyBold : fonts.body;
-      final PdfBrush rowBrush = isNet ? accentBrush : darkBrush;
+      final PdfFont f = bold ? fonts.bodyBold : fonts.body;
       g.drawString(
         label,
-        rowFont,
-        brush: rowBrush,
-        bounds: Rect.fromLTWH(leftColW + 8, ry + 1, rightColW * 0.60, 14),
+        f,
+        brush: bold ? blackBrush : darkBrush,
+        bounds: Rect.fromLTWH(halfW + _pad, ry, (halfW * 0.62) - _pad, totRowH),
         format: PdfStringFormat(lineAlignment: PdfVerticalAlignment.middle),
       );
       g.drawString(
         val,
-        rowFont,
-        brush: rowBrush,
+        f,
+        brush: bold ? blackBrush : darkBrush,
         bounds: Rect.fromLTWH(
-          leftColW + (rightColW * 0.60),
-          ry + 1,
-          (rightColW * 0.40) - 10,
-          14,
+          halfW + (halfW * 0.62),
+          ry,
+          (halfW * 0.38) - _pad,
+          totRowH,
         ),
         format: PdfStringFormat(
           alignment: PdfTextAlignment.right,
@@ -558,59 +693,93 @@ abstract final class PdfInvoiceBuilder {
       );
     }
 
-    y += band5H;
-    g.drawLine(outerPen, Offset(0, y), Offset(w, y));
+    // Solid black high-contrast Net Amount bar.
+    const double netBarH = 20.0;
+    final double netBarY = band6Y - netBarH;
+    g.drawRectangle(
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(halfW, netBarY, halfW, netBarH),
+    );
+    g.drawString(
+      'NET AMOUNT (Rs.)',
+      fonts.badge,
+      brush: whiteBrush,
+      bounds: Rect.fromLTWH(halfW + _pad, netBarY, halfW * 0.56 - _pad, netBarH),
+      format: PdfStringFormat(lineAlignment: PdfVerticalAlignment.middle),
+    );
+    g.drawString(
+      IndianCurrency.formatPaise(invoice.netPaise),
+      fonts.badge,
+      brush: whiteBrush,
+      bounds: Rect.fromLTWH(
+        halfW + (halfW * 0.56),
+        netBarY,
+        (halfW * 0.44) - _pad,
+        netBarH,
+      ),
+      format: PdfStringFormat(
+        alignment: PdfTextAlignment.right,
+        lineAlignment: PdfVerticalAlignment.middle,
+      ),
+    );
+
+    g.drawLine(rulePen, Offset(0, band6Y), Offset(w, band6Y));
 
     // --- BAND 6: Amount in Words ---
-    const double band6H = 26;
     final String netWords = IndianWords.formatCurrencyWords(invoice.netPaise);
-    g.drawRectangle(
-      brush: tintBrush,
-      bounds: Rect.fromLTWH(0.5, y + 0.5, w - 1, band6H - 1),
+    g.drawString(
+      'AMOUNT IN WORDS',
+      fonts.label,
+      brush: mutedBrush,
+      bounds: Rect.fromLTWH(_pad, band6Y + 4, w - (_pad * 2), 9),
     );
     g.drawString(
       'Rupees : $netWords',
       fonts.bodyBold,
-      brush: darkBrush,
-      bounds: Rect.fromLTWH(8, y + 3, w - 16, band6H - 6),
-      format: PdfStringFormat(lineAlignment: PdfVerticalAlignment.middle),
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(_pad, band6Y + 13, w - (_pad * 2), 14),
     );
-    y += band6H;
-    g.drawLine(outerPen, Offset(0, y), Offset(w, y));
+
+    g.drawLine(rulePen, Offset(0, band7Y), Offset(w, band7Y));
 
     // --- BAND 7: Declaration, Enclosures & Dedicated Signature Box ---
-    final double band7H = h - y;
-    final double sigColW = _signatureBoxWidth + 24;
+    final double sigColW = _signatureBoxWidth + (_pad * 2);
     final double declColW = w - sigColW;
-    final String declaration = _str(seller, 'declaration');
-    final String signatoryTitle = _str(seller, 'signatory_title');
+    final String declaration = _str(seller, 'declaration').trim();
+    final String signatoryTitle = _str(seller, 'signatory_title').trim();
+
+    g.drawLine(
+      hairPen,
+      Offset(declColW, band7Y),
+      Offset(declColW, docH),
+    );
 
     g.drawString(
-      'Declaration:- $declaration',
+      'DECLARATION',
+      fonts.section,
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(_pad, band7Y + 8, declColW - (_pad * 2), 10),
+    );
+    g.drawString(
+      declaration,
       fonts.small,
-      brush: mutedBrush,
-      bounds: Rect.fromLTWH(8, y + 8, declColW - 16, 44),
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(_pad, band7Y + 20, declColW - (_pad * 2), 40),
     );
-    _drawLabelValue(
-      g,
-      'Packing :-',
-      invoice.packingNote,
-      Rect.fromLTWH(8, y + 54, declColW - 16, 15),
-      fonts,
-      darkBrush,
-      mutedBrush,
+    g.drawString(
+      'Packing    : ${_orDash(invoice.packingNote)}',
+      fonts.smallBold,
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(_pad, band7Y + 64, declColW - (_pad * 2), 13),
     );
-    _drawLabelValue(
-      g,
-      'Enclose :-',
-      invoice.enclosures,
-      Rect.fromLTWH(8, y + 72, declColW - 16, 15),
-      fonts,
-      darkBrush,
-      mutedBrush,
+    g.drawString(
+      'Enclosures : ${_orDash(invoice.enclosures)}',
+      fonts.smallBold,
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(_pad, band7Y + 78, declColW - (_pad * 2), 13),
     );
 
-    final double sigLeft = w - _signatureBoxWidth - 12;
+    final double sigLeft = w - _signatureBoxWidth - _pad;
     final double forHeight = _measureHeight(
       'For $sellerName',
       fonts.bodyBold,
@@ -619,32 +788,52 @@ abstract final class PdfInvoiceBuilder {
     g.drawString(
       'For $sellerName',
       fonts.bodyBold,
-      brush: darkBrush,
-      bounds: Rect.fromLTWH(sigLeft, y + 6, _signatureBoxWidth, forHeight),
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(
+        declColW + 6,
+        band7Y + 8,
+        sigColW - 12,
+        forHeight,
+      ),
       format: PdfStringFormat(alignment: PdfTextAlignment.center),
     );
 
     final Rect sigBounds = Rect.fromLTWH(
       sigLeft,
-      y + 8 + forHeight,
+      band7Y + 10 + forHeight,
       _signatureBoxWidth,
       _signatureBoxHeight,
     );
-    final PdfPen guidePen = PdfPen(_borderSubtle, width: 0.6)
+    final PdfPen guidePen = PdfPen(_borderSubtle, width: 0.65)
       ..dashStyle = PdfDashStyle.dash;
     g.drawRectangle(pen: guidePen, bounds: sigBounds);
 
     g.drawString(
       signatoryTitle,
       fonts.bodyBold,
-      brush: darkBrush,
+      brush: blackBrush,
       bounds: Rect.fromLTWH(
         sigLeft,
-        sigBounds.bottom + 4,
+        sigBounds.bottom + 5,
         _signatureBoxWidth,
-        (band7H - (sigBounds.bottom - y) - 6).clamp(12.0, 24.0),
+        (band7H - (sigBounds.bottom - band7Y) - 6).clamp(12.0, 22.0),
       ),
       format: PdfStringFormat(alignment: PdfTextAlignment.center),
+    );
+
+    // --- Micro Footer Strip (outside frame, uniform spacing) ---
+    g.drawString(
+      'Computer Generated GST Tax Invoice  •  All dates in DD/MM/YYYY format',
+      fonts.footer,
+      brush: mutedBrush,
+      bounds: Rect.fromLTWH(2, docH + 4, w * 0.75, 11),
+    );
+    g.drawString(
+      'Page 1 of 1',
+      fonts.footer,
+      brush: mutedBrush,
+      bounds: Rect.fromLTWH(w * 0.75, docH + 4, w * 0.25 - 2, 11),
+      format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
 
     final List<int> rawBytes = await document.save();
@@ -655,6 +844,48 @@ abstract final class PdfInvoiceBuilder {
       signatureBounds: sigBounds,
       signaturePageIndex: 0,
     );
+  }
+
+  /// Draws a subtle diagonal tiled Company Name watermark across the printable
+  /// invoice body so photocopying, blanking, or altering content is evident.
+  static void _drawWatermark(
+    PdfGraphics g, {
+    required String companyName,
+    required Size area,
+    required PdfFont font,
+  }) {
+    final String label = companyName.length > 34
+        ? companyName.substring(0, 34)
+        : companyName;
+    final Size textSize = font.measureString(label);
+    final double stepX = (textSize.width + 64).clamp(165.0, 280.0);
+    const double stepY = 112.0;
+
+    g.save();
+    g.setClip(bounds: Rect.fromLTWH(1, 1, area.width - 2, area.height - 2));
+    g.setTransparency(0.055);
+    final PdfBrush wmBrush = PdfSolidBrush(_black);
+
+    // Rotate around page center so diagonal stripes cover corners evenly.
+    g.translateTransform(area.width / 2, area.height / 2);
+    g.rotateTransform(-32);
+
+    final double spanX = area.width * 1.15;
+    final double spanY = area.height * 1.15;
+    int row = 0;
+    for (double y = -spanY; y <= spanY; y += stepY) {
+      final double offsetX = row.isOdd ? stepX / 2 : 0;
+      for (double x = -spanX + offsetX; x <= spanX; x += stepX) {
+        g.drawString(
+          label,
+          font,
+          brush: wmBrush,
+          bounds: Rect.fromLTWH(x, y, textSize.width + 20, textSize.height + 6),
+        );
+      }
+      row++;
+    }
+    g.restore();
   }
 
   static double _measureHeight(String text, PdfFont font, double width) {
@@ -669,18 +900,26 @@ abstract final class PdfInvoiceBuilder {
     double width,
     _InvoiceFonts fonts,
   ) {
-    double total = 12 + 16; // top/bottom padding + section header
-    final String name = 'Name       : ${_str(party, 'name')}';
-    final String addr = 'Address    : ${_str(party, 'address')}';
-    final String state = 'State      : ${_str(party, 'state_name')}';
-    final String stateCode = 'State Code : ${_str(party, 'state_code')}';
-    final String gstin = 'GSTIN      : ${_str(party, 'gstin')}';
+    double total = (_pad * 2) + 15; // padding + section header + rule
+    final String name = _str(party, 'name');
+    final String addr = _str(party, 'address');
+    final String state = _str(party, 'state_name');
+    final String code = _str(party, 'state_code');
+    final String gstin = _str(party, 'gstin');
+    final String div = _str(party, 'railway_division');
+    final String phone = _str(party, 'phone');
+    final String email = _str(party, 'email');
 
     total += _measureHeight(name, fonts.bodyBold, width);
-    total += _measureHeight(addr, fonts.body, width);
-    total += _measureHeight(state, fonts.body, width);
-    total += _measureHeight(stateCode, fonts.body, width);
-    total += _measureHeight(gstin, fonts.bodyBold, width);
+    total += _measureHeight(addr, fonts.small, width);
+    total += _measureHeight('State: $state ($code)', fonts.body, width);
+    total += _measureHeight('GSTIN: $gstin', fonts.bodyBold, width);
+    if (div.isNotEmpty) {
+      total += _measureHeight('Railway Div: $div', fonts.small, width);
+    }
+    if (phone.isNotEmpty || email.isNotEmpty) {
+      total += _measureHeight('$phone | $email', fonts.small, width);
+    }
     return total + 6;
   }
 
@@ -690,30 +929,55 @@ abstract final class PdfInvoiceBuilder {
     required Map<String, Object?> party,
     required Rect bounds,
     required _InvoiceFonts fonts,
+    required PdfBrush blackBrush,
     required PdfBrush darkBrush,
     required PdfBrush mutedBrush,
-    required PdfBrush accentBrush,
+    required PdfPen hairPen,
   }) {
     double py = bounds.top;
     g.drawString(
       title,
-      fonts.bodyBold,
-      brush: accentBrush,
-      bounds: Rect.fromLTWH(bounds.left, py, bounds.width, 14),
+      fonts.section,
+      brush: blackBrush,
+      bounds: Rect.fromLTWH(bounds.left, py, bounds.width, 10),
     );
-    py += 15;
+    py += 11;
+    g.drawLine(
+      hairPen,
+      Offset(bounds.left, py),
+      Offset(bounds.left + bounds.width, py),
+    );
+    py += 4;
+
+    final String name = _str(party, 'name').trim();
+    final String addr = _str(party, 'address').trim();
+    final String state = _str(party, 'state_name').trim();
+    final String stateCode = _str(party, 'state_code').trim();
+    final String gstin = _str(party, 'gstin').trim();
+    final String div = _str(party, 'railway_division').trim();
+    final String phone = _str(party, 'phone').trim();
+    final String email = _str(party, 'email').trim();
 
     final List<(String, PdfFont, PdfBrush)> lines =
         <(String, PdfFont, PdfBrush)>[
-          ('Name       : ${_str(party, 'name')}', fonts.bodyBold, darkBrush),
-          ('Address    : ${_str(party, 'address')}', fonts.body, mutedBrush),
-          ('State      : ${_str(party, 'state_name')}', fonts.body, darkBrush),
+          (name, fonts.bodyBold, blackBrush),
+          if (addr.isNotEmpty) (addr, fonts.small, darkBrush),
           (
-            'State Code : ${_str(party, 'state_code')}',
+            'State: $state${stateCode.isNotEmpty ? ' (Code: $stateCode)' : ''}',
             fonts.body,
             darkBrush,
           ),
-          ('GSTIN      : ${_str(party, 'gstin')}', fonts.bodyBold, darkBrush),
+          ('GSTIN: ${_orDash(gstin)}', fonts.bodyBold, blackBrush),
+          if (div.isNotEmpty) ('Railway Div: $div', fonts.smallBold, darkBrush),
+          if (phone.isNotEmpty || email.isNotEmpty)
+            (
+              <String>[
+                if (phone.isNotEmpty) 'Ph: $phone',
+                if (email.isNotEmpty) email,
+              ].join('  |  '),
+              fonts.small,
+              mutedBrush,
+            ),
         ];
 
     for (final (String text, PdfFont font, PdfBrush brush) in lines) {
@@ -728,24 +992,6 @@ abstract final class PdfInvoiceBuilder {
     }
   }
 
-  static void _drawCentered(
-    PdfGraphics g,
-    String text,
-    PdfFont font,
-    PdfBrush brush,
-    double width,
-    double y,
-    double height,
-  ) {
-    g.drawString(
-      text,
-      font,
-      brush: brush,
-      bounds: Rect.fromLTWH(12, y, width - 24, height),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-  }
-
   static String _normalizeOrderDateText(String raw) {
     final RegExpMatch? match = RegExp(
       r'^(.*?DT\.?\s*)(\d{1,2}[-./]\d{1,2}[-./]\d{4})(.*)$',
@@ -757,22 +1003,9 @@ abstract final class PdfInvoiceBuilder {
     return '${match.group(1)!}${DateFormatUtils.displayDdMmYyyy(match.group(2)!)}${match.group(3)!}';
   }
 
-  static void _drawLabelValue(
-    PdfGraphics g,
-    String label,
-    String value,
-    Rect bounds,
-    _InvoiceFonts fonts,
-    PdfBrush darkBrush,
-    PdfBrush mutedBrush,
-  ) {
-    final String text = '$label $value';
-    g.drawString(
-      text,
-      fonts.body,
-      brush: value.trim().isEmpty ? mutedBrush : darkBrush,
-      bounds: bounds,
-    );
+  static String _orDash(String value) {
+    final String t = value.trim();
+    return t.isEmpty ? '—' : t;
   }
 
   static Map<String, Object?> _decodeSnapshot(String jsonStr) {

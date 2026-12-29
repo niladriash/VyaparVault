@@ -161,6 +161,10 @@ void main() {
     );
     expect(text, contains('For SAMPLE INDUSTRIES'));
     expect(text, contains('PARTNER'));
+    expect(text, contains('24/12/2026'));
+    expect(text, contains('24/12/2026 10:30'));
+    expect(text, contains('21/10/2023'));
+    expect(text, isNot(contains('24.12.2026')));
   });
 
   test('PdfInvoiceBuilder renders very long receiver and consignee names in full', () async {
