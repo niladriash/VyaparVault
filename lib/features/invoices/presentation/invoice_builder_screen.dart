@@ -14,6 +14,7 @@ import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/models/party_record.dart';
 import '../../../data/models/product_record.dart';
+import '../../../data/repositories/company_repo.dart';
 import '../../../data/repositories/invoice_repo.dart';
 import '../../../data/repositories/product_repo.dart';
 import '../../../services/pdf/pdf_export_service.dart';
@@ -39,10 +40,23 @@ final class _EditableLine {
   bool isCustom;
   bool saveToMaster = false;
   String shortName = '';
+  String specs = '';
   String poNo;
   String poDate;
   String description;
   String hsnCode;
+
+  /// Combined display description (`Product Name - (Specs)` for custom lines).
+  String get effectiveDescription {
+    if (isCustom) {
+      final String n = shortName.trim();
+      final String s = specs.trim();
+      if (n.isNotEmpty) {
+        return s.isEmpty ? n : '$n - ($s)';
+      }
+    }
+    return description.trim();
+  }
   String qtyText;
   String unit;
   String rateText;
@@ -130,9 +144,41 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   TaxType? _taxTypeOverride;
   late List<_EditableLine> _lines;
   bool _saving = false;
+  bool _challanManuallyEdited = false;
   String? _errorText;
 
   bool get _isReadOnly => widget.existing?.status == InvoiceStatus.signed;
+
+  String _selectedRailwayDivision() {
+    String divFor(String? id) {
+      if (id == null) {
+        return '';
+      }
+      for (final PartyRecord p in widget.parties) {
+        if (p.id == id) {
+          return p.railwayDivision.trim();
+        }
+      }
+      return '';
+    }
+
+    final String consigneeDiv = divFor(_consigneeId);
+    return consigneeDiv.isNotEmpty ? consigneeDiv : divFor(_receiverId);
+  }
+
+  String _previewInvoiceNo() => CompanyRepo.formatInvoiceNumber(
+    prefix: widget.company.invPrefix,
+    railwayDivision: _selectedRailwayDivision(),
+    financialYear: widget.company.currentFy,
+    deviceSeriesTag: widget.company.deviceSeriesTag,
+    sequence: widget.company.nextSeq,
+  );
+
+  void _syncChallanNoWithInvoicePreview() {
+    if (widget.existing == null && !_challanManuallyEdited) {
+      _challanNoCtrl.text = _previewInvoiceNo();
+    }
+  }
 
   @override
   void initState() {
@@ -143,7 +189,10 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     _invDateCtrl = TextEditingController(
       text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.invDate),
     );
-    _challanNoCtrl = TextEditingController(text: inv?.challanNo ?? '');
+    _challanNoCtrl = TextEditingController(
+      text: inv?.challanNo ?? _previewInvoiceNo(),
+    );
+    _challanManuallyEdited = inv != null;
     _challanDateCtrl = TextEditingController(
       text: inv == null
           ? today
@@ -263,6 +312,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
           break;
         }
       }
+      _syncChallanNoWithInvoicePreview();
     });
   }
 
@@ -275,8 +325,8 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
       return null;
     }
     if (_lines.isEmpty ||
-        _lines.any((_EditableLine l) => l.description.trim().isEmpty)) {
-      setState(() => _errorText = 'Add at least one item with description.');
+        _lines.any((_EditableLine l) => l.effectiveDescription.isEmpty)) {
+      setState(() => _errorText = 'Add at least one item with product name.');
       return null;
     }
 
@@ -299,14 +349,16 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
       for (int i = 0; i < _lines.length; i++) {
         final _EditableLine line = _lines[i];
         String? prodId = line.isCustom ? null : line.productId;
+        final String combinedDesc = line.effectiveDescription;
         if (line.isCustom && line.saveToMaster && productRepo != null) {
           final String shortName = line.shortName.trim().isNotEmpty
               ? line.shortName.trim()
-              : line.description.trim().split('\n').first;
+              : combinedDesc.split('\n').first;
           final ProductRecord created = await productRepo.create(
             companyId: widget.company.id,
             shortName: shortName,
-            fullDescription: line.description.trim(),
+            specs: line.specs.trim(),
+            fullDescription: combinedDesc,
             hsnCode: line.hsnCode.trim(),
             defaultUnit: line.unit.trim().toUpperCase(),
             defaultRatePaise: line.ratePaise,
@@ -323,7 +375,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
           InvoiceItemDraftInput(
             productId: prodId,
             orderNoDate: line.combinedOrderNoDate,
-            description: line.description.trim(),
+            description: combinedDesc,
             hsnCode: line.hsnCode.trim(),
             qtyDecimal: line.qtyDecimal.toString(),
             unit: line.unit.trim().toUpperCase(),
@@ -613,7 +665,10 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                               .toList(growable: false),
                           onChanged: _isReadOnly
                               ? null
-                              : (String? id) => setState(() => _receiverId = id),
+                              : (String? id) => setState(() {
+                                  _receiverId = id;
+                                  _syncChallanNoWithInvoicePreview();
+                                }),
                         ),
                       ),
                     ],
@@ -668,10 +723,12 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         ),
                       ),
                       SizedBox(
-                        width: 160,
+                        width: 190,
                         child: TextField(
+                          key: const Key('challan_no_field'),
                           controller: _challanNoCtrl,
                           enabled: !_isReadOnly,
+                          onChanged: (_) => _challanManuallyEdited = true,
                           decoration: const InputDecoration(
                             labelText: 'Challan No.',
                           ),
@@ -1000,14 +1057,45 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         },
                 ),
               const SizedBox(height: 8),
-              TextFormField(
-                key: ValueKey<String>('desc_${index}_${line.productId}'),
-                initialValue: line.description,
-                enabled: !_isReadOnly,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Description'),
-                onChanged: (String v) => line.description = v,
-              ),
+              if (line.isCustom) ...<Widget>[
+                TextFormField(
+                  key: ValueKey<String>('cname_${index}_${line.isCustom}'),
+                  initialValue: line.shortName.isNotEmpty
+                      ? line.shortName
+                      : line.description,
+                  enabled: !_isReadOnly,
+                  decoration: const InputDecoration(
+                    labelText: 'Product Name *',
+                  ),
+                  onChanged: (String v) {
+                    line.shortName = v;
+                    line.description = line.effectiveDescription;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey<String>('cspecs_${index}_${line.isCustom}'),
+                  initialValue: line.specs,
+                  enabled: !_isReadOnly,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Specs / Drawing Alteration (optional)',
+                    helperText: 'Shown on invoices as: Product Name - (Specs)',
+                  ),
+                  onChanged: (String v) {
+                    line.specs = v;
+                    line.description = line.effectiveDescription;
+                  },
+                ),
+              ] else
+                TextFormField(
+                  key: ValueKey<String>('desc_${index}_${line.productId}'),
+                  initialValue: line.description,
+                  enabled: !_isReadOnly,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Description'),
+                  onChanged: (String v) => line.description = v,
+                ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 10,

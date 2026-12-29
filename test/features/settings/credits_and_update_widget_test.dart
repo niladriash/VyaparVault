@@ -1,9 +1,14 @@
 import 'dart:convert';
 
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gst_billing_suite/core/theme/app_theme.dart';
+import 'package:gst_billing_suite/data/db/app_database.dart';
 import 'package:gst_billing_suite/features/settings/presentation/credits_card.dart';
 import 'package:gst_billing_suite/features/settings/presentation/software_update_card.dart';
+import 'package:gst_billing_suite/features/workspace/application/workspace_providers.dart';
+import 'package:gst_billing_suite/features/workspace/presentation/app_shell.dart';
 import 'package:gst_billing_suite/services/update/update_service.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,5 +73,53 @@ void main() {
       find.text('Verified via SHA256SUMS.txt before installation.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('AppShell auto-checks updates on open and prompts download dialog', (
+    WidgetTester tester,
+  ) async {
+    final AppDatabase db = AppDatabase.forTesting(NativeDatabase.memory());
+    await db.ensureInitialized();
+    addTearDown(db.close);
+
+    final UpdateService mockService = UpdateService(
+      currentVersion: '1.2.1',
+      textFetcher: (_) async => jsonEncode(<String, Object?>{
+        'tag_name': 'v1.3.0',
+        'html_url': 'https://github.com/niladriash/VyaparVault/releases/tag/v1.3.0',
+        'body': 'Added auto-update prompt and separate PO Date column.',
+        'assets': <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'VyaparVaultSetup_v1.3.0_x64.exe',
+            'browser_download_url':
+                'https://github.com/niladriash/VyaparVault/releases/download/v1.3.0/VyaparVaultSetup_v1.3.0_x64.exe',
+          },
+          <String, Object?>{
+            'name': 'SHA256SUMS.txt',
+            'browser_download_url':
+                'https://github.com/niladriash/VyaparVault/releases/download/v1.3.0/SHA256SUMS.txt',
+          },
+        ],
+      }),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWith((Ref ref) async => db),
+          updateServiceProvider.overrideWithValue(mockService),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const AppShell()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update Available (v1.3.0)'), findsOneWidget);
+    expect(find.text('Download & Install'), findsOneWidget);
+    expect(find.text('Later'), findsOneWidget);
+
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update Available (v1.3.0)'), findsNothing);
   });
 }

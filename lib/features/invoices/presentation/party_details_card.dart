@@ -117,7 +117,7 @@ class PartyDetailsCard extends StatelessWidget {
               _detailRow('Email', _str('email'), theme, colors),
               if (_str('railway_division').isNotEmpty)
                 _detailRow(
-                  'Railway Div',
+                  'Railway Division',
                   RailwayDivisions.byCode(_str('railway_division')) != null
                       ? '${_str('railway_division')} - ${RailwayDivisions.byCode(_str('railway_division'))!.name}'
                       : _str('railway_division'),
@@ -144,7 +144,7 @@ class PartyDetailsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           SizedBox(
-            width: 82,
+            width: 96,
             child: Text(
               label,
               style: theme.textTheme.bodySmall?.copyWith(

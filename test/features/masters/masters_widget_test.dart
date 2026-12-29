@@ -280,13 +280,13 @@ void main() {
     await tester.tap(find.text('Add Product'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Short Name *'),
+      find.widgetWithText(TextFormField, 'Product Name *'),
       'Composite Block',
     );
     await tester.enterText(
       find.widgetWithText(
         TextFormField,
-        'Specification / Drawing Description *',
+        'Specs / Drawing Alteration (optional)',
       ),
       'IRS Spec 123',
     );
@@ -305,7 +305,7 @@ void main() {
     await tester.tap(find.text('Create Product'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Composite Block'), findsOneWidget);
+    expect(find.text('Composite Block - (IRS Spec 123)'), findsOneWidget);
     expect(find.textContaining('Rate: Rs. 90.00 / NOS'), findsOneWidget);
     final List<ProductRecord> saved = await productRepo.listForCompany(
       companyId: seller.id,

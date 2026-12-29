@@ -7,9 +7,10 @@ import '../../../data/models/product_record.dart';
 import '../../../data/repositories/product_repo.dart';
 import '../../workspace/application/workspace_providers.dart';
 
-/// Modal form dialog for creating or editing a Product Master record.
+/// Simplified modal dialog for creating or editing a Product Master record.
 ///
-/// Parses rate, FWD, and GST % via exact `Decimal`/paise helpers — zero `double`.
+/// Uses two clear fields (`Product Name` and optional `Specs / Drawing
+/// Alteration`) and parses monetary values via exact integer paise helpers.
 class ProductFormDialog extends ConsumerStatefulWidget {
   /// Creates a [ProductFormDialog]. Pass [existing] to edit.
   const ProductFormDialog({
@@ -28,9 +29,8 @@ class ProductFormDialog extends ConsumerStatefulWidget {
 class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late bool _isShared;
-  late final TextEditingController _shortNameCtrl;
+  late final TextEditingController _nameCtrl;
   late final TextEditingController _specsCtrl;
-  late final TextEditingController _descriptionCtrl;
   late final TextEditingController _hsnCtrl;
   late final TextEditingController _unitCtrl;
   late final TextEditingController _rateCtrl;
@@ -43,9 +43,17 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     super.initState();
     final ProductRecord? p = widget.existing;
     _isShared = p != null && p.companyId == null;
-    _shortNameCtrl = TextEditingController(text: p?.shortName ?? '');
-    _specsCtrl = TextEditingController(text: p?.specs ?? '');
-    _descriptionCtrl = TextEditingController(text: p?.fullDescription ?? '');
+    final String initialName = p?.shortName.trim() ?? '';
+    final String initialSpecs = p == null
+        ? ''
+        : (p.specs.trim().isNotEmpty
+              ? p.specs.trim()
+              : (p.fullDescription.trim() != initialName
+                    ? p.fullDescription.trim()
+                    : ''));
+
+    _nameCtrl = TextEditingController(text: initialName);
+    _specsCtrl = TextEditingController(text: initialSpecs);
     _hsnCtrl = TextEditingController(text: p?.hsnCode ?? '');
     _unitCtrl = TextEditingController(text: p?.defaultUnit ?? 'NOS');
     _rateCtrl = TextEditingController(
@@ -65,9 +73,8 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
 
   @override
   void dispose() {
-    _shortNameCtrl.dispose();
+    _nameCtrl.dispose();
     _specsCtrl.dispose();
-    _descriptionCtrl.dispose();
     _hsnCtrl.dispose();
     _unitCtrl.dispose();
     _rateCtrl.dispose();
@@ -86,6 +93,9 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     }
     setState(() => _saving = true);
 
+    final String name = _nameCtrl.text.trim();
+    final String specs = _specsCtrl.text.trim();
+    final String combinedDesc = specs.isEmpty ? name : '$name - ($specs)';
     final int ratePaise = IndianCurrency.parseRupeesToPaise(_rateCtrl.text);
     final int gstBps = IndianCurrency.parseRupeesToPaise(_gstCtrl.text);
     final int fwdPaise = _fwdCtrl.text.trim().isEmpty
@@ -98,9 +108,9 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
       if (existing == null) {
         await repo.create(
           companyId: scopedCompanyId,
-          shortName: _shortNameCtrl.text.trim(),
-          specs: _specsCtrl.text.trim(),
-          fullDescription: _descriptionCtrl.text.trim(),
+          shortName: name,
+          specs: specs,
+          fullDescription: combinedDesc,
           hsnCode: _hsnCtrl.text.trim(),
           defaultUnit: _unitCtrl.text.trim().toUpperCase(),
           defaultRatePaise: ratePaise,
@@ -115,9 +125,9 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
             syncVersion: existing.syncVersion,
             originDeviceId: existing.originDeviceId,
             companyId: scopedCompanyId,
-            shortName: _shortNameCtrl.text.trim(),
-            specs: _specsCtrl.text.trim(),
-            fullDescription: _descriptionCtrl.text.trim(),
+            shortName: name,
+            specs: specs,
+            fullDescription: combinedDesc,
             hsnCode: _hsnCtrl.text.trim(),
             defaultUnit: _unitCtrl.text.trim().toUpperCase(),
             defaultRatePaise: ratePaise,
@@ -152,26 +162,20 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 TextFormField(
-                  controller: _shortNameCtrl,
-                  decoration: const InputDecoration(labelText: 'Short Name *'),
+                  controller: _nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Product Name *',
+                  ),
                   validator: _required,
                 ),
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: _specsCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Specs / Drawing Alteration (optional)',
-                    helperText: 'Displayed as: Product Name - (Specs)',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _descriptionCtrl,
                   maxLines: 3,
                   decoration: const InputDecoration(
-                    labelText: 'Specification / Drawing Description *',
+                    labelText: 'Specs / Drawing Alteration (optional)',
+                    helperText: 'Shown on invoices as: Product Name - (Specs)',
                   ),
-                  validator: _required,
                 ),
                 const SizedBox(height: 10),
                 Row(

@@ -461,20 +461,22 @@ abstract final class PdfInvoiceBuilder {
     );
     g.drawLine(rulePen, Offset(0, band4Y), Offset(w, band4Y));
 
-    // --- BAND 4: Line Items Table (8 Columns) ---
+    // --- BAND 4: Line Items Table (9 Columns, dedicated PO Date) ---
     final List<double> colWidths = <double>[
-      w * 0.055, // SL
-      w * 0.145, // ORDER NO.
-      w * 0.275, // DESCRIPTION
-      w * 0.075, // HSN
-      w * 0.145, // QUANTITY
-      w * 0.075, // UNIT
+      w * 0.045, // SL
+      w * 0.140, // PO NO.
+      w * 0.090, // PO DATE
+      w * 0.240, // DESCRIPTION
+      w * 0.065, // HSN
+      w * 0.125, // QUANTITY
+      w * 0.065, // UNIT
       w * 0.120, // RATE
       w * 0.110, // AMOUNT
     ];
     final List<String> headers = <String>[
       'SL',
-      'ORDER NO.',
+      'PO NO.',
+      'PO DATE',
       'DESCRIPTION',
       'HSN',
       'QUANTITY',
@@ -485,6 +487,7 @@ abstract final class PdfInvoiceBuilder {
     final List<PdfTextAlignment> headerAligns = <PdfTextAlignment>[
       PdfTextAlignment.center,
       PdfTextAlignment.left,
+      PdfTextAlignment.center,
       PdfTextAlignment.left,
       PdfTextAlignment.center,
       PdfTextAlignment.center,
@@ -527,9 +530,13 @@ abstract final class PdfInvoiceBuilder {
       final String amountCell = IndianCurrency.formatPaise(item.amountPaise);
       final String slText = item.slNo.toString().padLeft(2, '0');
 
+      final (String poNo, String poDate) = _splitOrderNoAndDate(
+        item.orderNoDate,
+      );
       final List<String> cells = <String>[
         slText,
-        _normalizeOrderDateText(item.orderNoDate),
+        _orDash(poNo),
+        _orDash(poDate),
         item.description,
         item.hsnCode,
         qtyCell,
@@ -540,6 +547,7 @@ abstract final class PdfInvoiceBuilder {
       final List<PdfTextAlignment> aligns = <PdfTextAlignment>[
         PdfTextAlignment.center,
         PdfTextAlignment.left,
+        PdfTextAlignment.center,
         PdfTextAlignment.left,
         PdfTextAlignment.center,
         PdfTextAlignment.center,
@@ -550,11 +558,11 @@ abstract final class PdfInvoiceBuilder {
 
       double maxRowHeight = 26;
       for (int c = 0; c < cells.length; c++) {
-        final PdfFont f = c == 2 || c == 4 || c == 6 ? fonts.small : fonts.body;
+        final PdfFont f = c == 3 || c == 5 || c == 7 ? fonts.small : fonts.body;
         final double measured = _measureHeight(
           cells[c],
           f,
-          colWidths[c] - 10,
+          colWidths[c] - 8,
         );
         if (measured > maxRowHeight) {
           maxRowHeight = measured;
@@ -563,17 +571,17 @@ abstract final class PdfInvoiceBuilder {
 
       double cellX = 0;
       for (int c = 0; c < cells.length; c++) {
-        final PdfFont f = c == 7
+        final PdfFont f = c == 8
             ? fonts.bodyBold
-            : (c == 2 || c == 4 || c == 6 ? fonts.small : fonts.body);
+            : (c == 3 || c == 5 || c == 7 ? fonts.small : fonts.body);
         g.drawString(
           cells[c],
           f,
-          brush: c == 1 || c == 2 ? blackBrush : darkBrush,
+          brush: c == 1 || c == 2 || c == 3 ? blackBrush : darkBrush,
           bounds: Rect.fromLTWH(
-            cellX + 5,
+            cellX + 4,
             rowY,
-            colWidths[c] - 10,
+            colWidths[c] - 8,
             band5Y - rowY - 4,
           ),
           format: PdfStringFormat(alignment: aligns[c]),
@@ -915,7 +923,7 @@ abstract final class PdfInvoiceBuilder {
     total += _measureHeight('State: $state ($code)', fonts.body, width);
     total += _measureHeight('GSTIN: $gstin', fonts.bodyBold, width);
     if (div.isNotEmpty) {
-      total += _measureHeight('Railway Div: $div', fonts.small, width);
+      total += _measureHeight('Railway Division: $div', fonts.small, width);
     }
     if (phone.isNotEmpty || email.isNotEmpty) {
       total += _measureHeight('$phone | $email', fonts.small, width);
@@ -968,7 +976,7 @@ abstract final class PdfInvoiceBuilder {
             darkBrush,
           ),
           ('GSTIN: ${_orDash(gstin)}', fonts.bodyBold, blackBrush),
-          if (div.isNotEmpty) ('Railway Div: $div', fonts.smallBold, darkBrush),
+          if (div.isNotEmpty) ('Railway Division: $div', fonts.smallBold, darkBrush),
           if (phone.isNotEmpty || email.isNotEmpty)
             (
               <String>[
@@ -992,15 +1000,25 @@ abstract final class PdfInvoiceBuilder {
     }
   }
 
-  static String _normalizeOrderDateText(String raw) {
-    final RegExpMatch? match = RegExp(
-      r'^(.*?DT\.?\s*)(\d{1,2}[-./]\d{1,2}[-./]\d{4})(.*)$',
-      caseSensitive: false,
-    ).firstMatch(raw);
-    if (match == null) {
-      return raw;
+  static (String poNo, String poDate) _splitOrderNoAndDate(String raw) {
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return ('', '');
     }
-    return '${match.group(1)!}${DateFormatUtils.displayDdMmYyyy(match.group(2)!)}${match.group(3)!}';
+    final RegExpMatch? match = RegExp(
+      r'^(.*?)\s*DT\.?\s*(\d{1,2}[-./]\d{1,2}[-./]\d{4})\.?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (match != null) {
+      return (
+        match.group(1)!.trim(),
+        DateFormatUtils.displayDdMmYyyy(match.group(2)!),
+      );
+    }
+    if (DateFormatUtils.tryParseDate(trimmed) != null) {
+      return ('', DateFormatUtils.displayDdMmYyyy(trimmed));
+    }
+    return (trimmed, '');
   }
 
   static String _orDash(String value) {

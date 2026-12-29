@@ -161,6 +161,7 @@ void main() {
     );
     expect(text, contains('For SAMPLE INDUSTRIES'));
     expect(text, contains('PARTNER'));
+    expect(text, contains('PO DATE'));
     expect(text, contains('24/12/2026'));
     expect(text, contains('24/12/2026 10:30'));
     expect(text, contains('21/10/2023'));

@@ -32,6 +32,8 @@ enum _InvoiceSort {
   dateAsc('Date (Oldest)'),
   fyDesc('FY (Newest)'),
   fyAsc('FY (Oldest)'),
+  divisionAsc('Railway Division (A–Z)'),
+  divisionDesc('Railway Division (Z–A)'),
   invNoAsc('Invoice No. (A–Z)'),
   amountDesc('Net Amount (High–Low)');
 
@@ -54,6 +56,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String? _selectedFy;
+  String? _selectedDivision;
   InvoiceStatus? _statusFilter;
   _InvoiceSort _sort = _InvoiceSort.dateDesc;
 
@@ -83,6 +86,38 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   static String _fyOf(InvoiceRecord inv) =>
       DateFormatUtils.financialYearFromString(inv.invDate) ?? '';
 
+  static String _divisionOf(InvoiceRecord inv) {
+    final String consigneeDiv = _partyField(
+      inv.consigneeSnapshotJson,
+      'railway_division',
+    );
+    if (consigneeDiv.isNotEmpty) {
+      return consigneeDiv.toUpperCase();
+    }
+    return _partyField(
+      inv.receiverSnapshotJson,
+      'railway_division',
+    ).toUpperCase();
+  }
+
+  List<String> _availableDivisions(List<InvoiceRecord> invoices) {
+    final Set<String> divs = <String>{};
+    bool hasNonRailway = false;
+    for (final InvoiceRecord inv in invoices) {
+      final String div = _divisionOf(inv);
+      if (div.isEmpty) {
+        hasNonRailway = true;
+      } else {
+        divs.add(div);
+      }
+    }
+    final List<String> sorted = divs.toList()..sort();
+    if (hasNonRailway) {
+      sorted.add('NONE');
+    }
+    return sorted;
+  }
+
   List<String> _availableFys(List<InvoiceRecord> invoices) {
     final Set<String> fys = <String>{};
     for (final InvoiceRecord inv in invoices) {
@@ -105,6 +140,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       if (_selectedFy != null && _fyOf(inv) != _selectedFy) {
         return false;
       }
+      if (_selectedDivision != null) {
+        final String div = _divisionOf(inv);
+        if (_selectedDivision == 'NONE' ? div.isNotEmpty : div != _selectedDivision) {
+          return false;
+        }
+      }
       if (q.isEmpty) {
         return true;
       }
@@ -121,10 +162,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         inv.consigneeSnapshotJson,
         'gstin',
       );
+      final String division = _divisionOf(inv);
       final String haystack = <String>[
         inv.invNo,
         inv.invDate,
         inv.taxType,
+        division,
         receiverName,
         receiverGstin,
         consigneeName,
@@ -162,6 +205,28 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         case _InvoiceSort.fyAsc:
           final int fyCmp = _fyOf(a).compareTo(_fyOf(b));
           return fyCmp != 0 ? fyCmp : compareDates(a, b);
+        case _InvoiceSort.divisionAsc:
+          final String da = _divisionOf(a);
+          final String db = _divisionOf(b);
+          if (da.isEmpty && db.isNotEmpty) {
+            return 1;
+          }
+          if (da.isNotEmpty && db.isEmpty) {
+            return -1;
+          }
+          final int divCmp = da.compareTo(db);
+          return divCmp != 0 ? divCmp : compareDates(b, a);
+        case _InvoiceSort.divisionDesc:
+          final String da = _divisionOf(a);
+          final String db = _divisionOf(b);
+          if (da.isEmpty && db.isNotEmpty) {
+            return 1;
+          }
+          if (da.isNotEmpty && db.isEmpty) {
+            return -1;
+          }
+          final int divCmp = db.compareTo(da);
+          return divCmp != 0 ? divCmp : compareDates(b, a);
         case _InvoiceSort.invNoAsc:
           return a.invNo.compareTo(b.invNo);
         case _InvoiceSort.amountDesc:
@@ -217,6 +282,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                 final String? effectiveFy =
                     (_selectedFy != null && fys.contains(_selectedFy))
                     ? _selectedFy
+                    : null;
+                final List<String> divisions = _availableDivisions(allInvoices);
+                final String? effectiveDivision =
+                    (_selectedDivision != null &&
+                        divisions.contains(_selectedDivision))
+                    ? _selectedDivision
                     : null;
                 final List<InvoiceRecord> invoices = _filterAndSort(
                   allInvoices,
@@ -278,6 +349,35 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                             ],
                             onChanged: (String? value) =>
                                 setState(() => _selectedFy = value),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 170,
+                          child: DropdownButtonFormField<String?>(
+                            key: const Key('invoice_division_filter'),
+                            isExpanded: true,
+                            initialValue: effectiveDivision,
+                            decoration: const InputDecoration(
+                              labelText: 'Railway Division',
+                              isDense: true,
+                            ),
+                            items: <DropdownMenuItem<String?>>[
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('All Divisions'),
+                              ),
+                              ...divisions.map(
+                                (String div) => DropdownMenuItem<String?>(
+                                  value: div,
+                                  child: Text(
+                                    div == 'NONE' ? 'Non-Railway' : div,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (String? value) =>
+                                setState(() => _selectedDivision = value),
                           ),
                         ),
                         SizedBox(
@@ -350,8 +450,10 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                   'name',
                                 );
                                 final String fy = _fyOf(inv);
+                                final String div = _divisionOf(inv);
                                 final String subtitle = <String>[
                                   if (receiverName.isNotEmpty) receiverName,
+                                  if (div.isNotEmpty) div,
                                   DateFormatUtils.displayDdMmYyyy(inv.invDate),
                                   if (fy.isNotEmpty) 'FY $fy',
                                   inv.taxType,

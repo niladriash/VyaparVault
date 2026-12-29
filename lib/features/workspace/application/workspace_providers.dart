@@ -14,6 +14,7 @@ import '../../../data/models/product_record.dart';
 import '../../../services/dsc/dsc_provider.dart';
 import '../../../services/dsc/unsupported_dsc_provider.dart';
 import '../../../services/dsc/windows_dsc_provider.dart';
+import '../../../services/update/update_service.dart';
 import '../../../data/repositories/audit_repo.dart';
 import '../../../data/repositories/company_repo.dart';
 import '../../../data/repositories/invoice_repo.dart';
@@ -217,4 +218,9 @@ final Provider<DscProvider> dscProviderProvider = Provider<DscProvider>(
   (Ref ref) => Platform.isWindows
       ? WindowsDscProvider()
       : const UnsupportedDscProvider(),
+);
+
+/// GitHub Releases OTA [UpdateService] provider (overridable in tests).
+final Provider<UpdateService> updateServiceProvider = Provider<UpdateService>(
+  (Ref ref) => UpdateService(),
 );

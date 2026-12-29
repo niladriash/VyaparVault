@@ -129,6 +129,13 @@ void main() {
     expect(find.text('9830011223'), findsOneWidget);
     expect(find.text('billing@linked.example'), findsOneWidget);
 
+    // Challan No. autofills from upcoming invoice number and stays editable.
+    final TextField challanField = tester.widget<TextField>(
+      find.byKey(const Key('challan_no_field')),
+    );
+    expect(challanField.controller!.text, 'SC/ER/26-27/0001');
+    expect(challanField.readOnly, isFalse);
+
     // Date fields default to DD/MM/YYYY.
     final TextField invDateField = tester.widget<TextField>(
       find.descendant(
@@ -141,7 +148,7 @@ void main() {
 
     // Fill custom item and tick "Save to Product Master".
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Description'),
+      find.widgetWithText(TextFormField, 'Product Name *'),
       'Custom Shaft Assembly',
     );
     await tester.enterText(

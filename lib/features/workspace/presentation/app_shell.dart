@@ -12,6 +12,8 @@ import '../../settings/presentation/backup_export_screen.dart';
 import '../../settings/presentation/security_settings_screen.dart';
 import '../../settings/presentation/sync_settings_screen.dart';
 import '../../settings/presentation/theme_mode_toggle.dart';
+import '../../settings/presentation/update_prompt_dialog.dart';
+import '../../../services/update/update_service.dart';
 import '../application/workspace_providers.dart';
 import 'home_dashboard_screen.dart';
 
@@ -26,6 +28,33 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   int _selectedIndex = 0;
+  bool _updateChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdatesOnce());
+  }
+
+  Future<void> _checkForUpdatesOnce() async {
+    if (_updateChecked || !mounted) {
+      return;
+    }
+    _updateChecked = true;
+    final UpdateService service = ref.read(updateServiceProvider);
+    try {
+      final ReleaseInfo? release = await service.checkForUpdate();
+      if (release != null && mounted) {
+        await UpdatePromptDialog.show(
+          context,
+          release: release,
+          updateService: service,
+        );
+      }
+    } catch (_) {
+      // Silently ignore network/offline errors on startup.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

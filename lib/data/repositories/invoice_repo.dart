@@ -125,7 +125,7 @@ class InvoiceRepo {
         companyId: companyId,
         invNo: invNo,
         invDate: invDate,
-        challanNo: challanNo,
+        challanNo: challanNo.trim().isEmpty ? invNo : challanNo.trim(),
         challanDate: challanDate,
         vehicleNo: vehicleNo,
         supplyDt: supplyDt,

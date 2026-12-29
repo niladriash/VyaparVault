@@ -212,6 +212,7 @@ void main() {
       stateCode: '19',
       gstin: _gstin('19RECDE1234F1Z'),
       defaultPos: '19',
+      railwayDivision: 'SER',
     );
     final PartyRecord betaParty = await partyRepo.create(
       companyId: seller.id,
@@ -222,6 +223,7 @@ void main() {
       stateCode: '27',
       gstin: _gstin('27DECDE1234F1Z'),
       defaultPos: '27',
+      railwayDivision: 'ER',
     );
 
     final InvoiceRecord olderFyInv = await invoiceRepo.createDraft(
@@ -314,6 +316,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('All FY').last);
     await tester.pumpAndSettle();
+    // Filter by Railway Division ER.
+    await tester.tap(find.byKey(const Key('invoice_division_filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ER').last);
+    await tester.pumpAndSettle();
+    expect(find.text(newerFyInv.invNo), findsOneWidget);
+    expect(find.text(olderFyInv.invNo), findsNothing);
+
+    // Reset Division and sort by Railway Division (A–Z): ER before SER.
+    await tester.tap(find.byKey(const Key('invoice_division_filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All Divisions').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('invoice_sort_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Railway Division (A–Z)').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text(newerFyInv.invNo)).dy,
+      lessThan(tester.getTopLeft(find.text(olderFyInv.invNo)).dy),
+    );
+
+    // Search by party name.
     await tester.enterText(
       find.byKey(const Key('invoice_search_field')),
       'Deccan Steel',
