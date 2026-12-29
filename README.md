@@ -1,6 +1,7 @@
 # VyaparVault
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-VyaparVault-2563eb.svg)](https://niladriash.github.io/VyaparVault/)
 
 **Offline-First Encrypted GST Billing for Windows**
 
