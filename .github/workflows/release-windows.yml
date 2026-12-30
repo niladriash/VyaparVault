@@ -85,12 +85,33 @@ jobs:
           path: build/symbols/windows
           retention-days: 90
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: pwsh
+        run: |
+          $version = "${{ steps.ver.outputs.version }}"
+          $bodyPath = "dist/windows/release_notes.md"
+          New-Item -ItemType Directory -Force -Path "dist/windows" | Out-Null
+          $hasNotes = "false"
+          if (Test-Path "CHANGELOG.md") {
+            $raw = Get-Content -Path "CHANGELOG.md" -Raw
+            $pattern = "(?ms)^##\s+\[?$([regex]::Escape($version))\]?(?:\s[^\r\n]*)?\r?\n(.*?)(?=^##\s+|\z)"
+            $match = [regex]::Match($raw, $pattern)
+            if ($match.Success -and -not [string]::IsNullOrWhiteSpace($match.Groups[1].Value)) {
+              $match.Groups[1].Value.Trim() | Set-Content -Path $bodyPath -Encoding utf8
+              $hasNotes = "true"
+            }
+          }
+          "has_notes=$hasNotes" >> $env:GITHUB_OUTPUT
+          "body_path=$bodyPath" >> $env:GITHUB_OUTPUT
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: VyaparVault ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.has_notes == 'true' && steps.notes.outputs.body_path || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.has_notes != 'true' }}
           files: |
             dist/windows/VyaparVaultSetup_v${{ steps.ver.outputs.version }}_x64.exe
             dist/windows/SHA256SUMS.txt

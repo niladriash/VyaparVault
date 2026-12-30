@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/constants/app_brand.dart';
+import '../../../core/constants/app_changelog.dart';
 import '../../../services/update/update_service.dart';
 import 'changelog_view.dart';
 
@@ -30,6 +31,20 @@ class _SoftwareUpdateCardState extends State<SoftwareUpdateCard> {
   ReleaseInfo? _availableRelease;
   String? _statusMessage;
   bool _isError = false;
+  String _currentNotes = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentNotes();
+  }
+
+  Future<void> _loadCurrentNotes() async {
+    final String notes = await AppChangelog.loadForVersion(AppBrand.version);
+    if (mounted && notes.isNotEmpty) {
+      setState(() => _currentNotes = notes);
+    }
+  }
 
   Future<void> _checkUpdates() async {
     setState(() {
@@ -256,6 +271,27 @@ class _SoftwareUpdateCardState extends State<SoftwareUpdateCard> {
                     ],
                   ),
                 ),
+              ),
+            ],
+            if (_currentNotes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              ExpansionTile(
+                key: const Key('current_version_changelog_tile'),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(top: 6),
+                title: Text(
+                  "What's New in v${AppBrand.version}",
+                  style: theme.textTheme.labelLarge,
+                ),
+                subtitle: Text(
+                  'View changelog for your currently installed version',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                children: <Widget>[
+                  ChangelogView(markdown: _currentNotes, maxHeight: 260),
+                ],
               ),
             ],
           ],

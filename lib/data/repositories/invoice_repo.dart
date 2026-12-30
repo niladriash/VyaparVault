@@ -25,6 +25,7 @@ final class InvoiceItemDraftInput {
     required this.unit,
     required this.ratePaise,
     required this.amountPaise,
+    this.gstBps,
   });
 
   final String? productId;
@@ -35,6 +36,7 @@ final class InvoiceItemDraftInput {
   final String unit;
   final int ratePaise;
   final int amountPaise;
+  final int? gstBps;
 }
 
 /// Repository managing draft creation, frozen master snapshots, signing, and
@@ -84,6 +86,15 @@ class InvoiceRepo {
     required int netPaise,
     String packingNote = '',
     String enclosures = '',
+    String paymentTerms = '',
+    String referenceNoDate = '',
+    String dispatchedThrough = '',
+    String destination = '',
+    String deliveryTerms = '',
+    String irn = '',
+    String ackNo = '',
+    String ackDate = '',
+    String signedQrCode = '',
     required List<InvoiceItemDraftInput> items,
   }) async {
     return _db.transaction(() async {
@@ -149,6 +160,15 @@ class InvoiceRepo {
         netPaise: netPaise,
         packingNote: packingNote,
         enclosures: enclosures,
+        paymentTerms: paymentTerms,
+        referenceNoDate: referenceNoDate,
+        dispatchedThrough: dispatchedThrough,
+        destination: destination,
+        deliveryTerms: deliveryTerms,
+        irn: irn,
+        ackNo: ackNo,
+        ackDate: ackDate,
+        signedQrCode: signedQrCode,
         status: InvoiceStatus.draft,
       );
 
@@ -160,9 +180,12 @@ class InvoiceRepo {
         'consignee_id, consignee_snapshot_json, seller_snapshot_json, '
         'gross_paise, fwd_mode, fwd_rate_paise, fwd_total_paise, frt_paise, '
         'taxable_paise, tax_type, gst_bps, cgst_paise, sgst_paise, igst_paise, '
-        'net_paise, packing_note, enclosures, status, signed_pdf_path, '
+        'net_paise, packing_note, enclosures, payment_terms, '
+        'reference_no_date, dispatched_through, destination, delivery_terms, '
+        'irn, ack_no, ack_date, signed_qr_code, '
+        'status, signed_pdf_path, '
         'signed_pdf_sha256, signed_at_utc, signer_cn'
-        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)',
+        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)',
         variables: <Variable<Object>>[
           Variable.withString(record.id),
           Variable.withInt(record.updatedAtUtc),
@@ -195,6 +218,15 @@ class InvoiceRepo {
           Variable.withInt(record.netPaise),
           Variable.withString(record.packingNote),
           Variable.withString(record.enclosures),
+          Variable.withString(record.paymentTerms),
+          Variable.withString(record.referenceNoDate),
+          Variable.withString(record.dispatchedThrough),
+          Variable.withString(record.destination),
+          Variable.withString(record.deliveryTerms),
+          Variable.withString(record.irn),
+          Variable.withString(record.ackNo),
+          Variable.withString(record.ackDate),
+          Variable.withString(record.signedQrCode),
           Variable.withString(record.status.dbValue),
         ],
       );
@@ -247,7 +279,10 @@ class InvoiceRepo {
         'gross_paise = ?, fwd_mode = ?, fwd_rate_paise = ?, fwd_total_paise = ?, '
         'frt_paise = ?, taxable_paise = ?, tax_type = ?, gst_bps = ?, '
         'cgst_paise = ?, sgst_paise = ?, igst_paise = ?, net_paise = ?, '
-        'packing_note = ?, enclosures = ? '
+        'packing_note = ?, enclosures = ?, payment_terms = ?, '
+        'reference_no_date = ?, dispatched_through = ?, destination = ?, '
+        'delivery_terms = ?, irn = ?, ack_no = ?, ack_date = ?, '
+        'signed_qr_code = ? '
         "WHERE id = ? AND status = 'DRAFT' AND deleted_at_utc IS NULL",
         variables: <Variable<Object>>[
           Variable.withInt(now),
@@ -272,6 +307,15 @@ class InvoiceRepo {
           Variable.withInt(draft.netPaise),
           Variable.withString(draft.packingNote),
           Variable.withString(draft.enclosures),
+          Variable.withString(draft.paymentTerms),
+          Variable.withString(draft.referenceNoDate),
+          Variable.withString(draft.dispatchedThrough),
+          Variable.withString(draft.destination),
+          Variable.withString(draft.deliveryTerms),
+          Variable.withString(draft.irn),
+          Variable.withString(draft.ackNo),
+          Variable.withString(draft.ackDate),
+          Variable.withString(draft.signedQrCode),
           Variable.withString(draft.id),
         ],
       );
@@ -492,13 +536,14 @@ class InvoiceRepo {
         unit: item.unit,
         ratePaise: item.ratePaise,
         amountPaise: item.amountPaise,
+        gstBps: item.gstBps,
       );
       await _db.customInsert(
         'INSERT INTO invoice_items ('
         'id, updated_at_utc, sync_version, origin_device_id, deleted_at_utc, '
         'invoice_id, sl_no, product_id, order_no_date, description, hsn_code, '
-        'qty_decimal, unit, rate_paise, amount_paise'
-        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'qty_decimal, unit, rate_paise, amount_paise, gst_bps'
+        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         variables: <Variable<Object>>[
           Variable.withString(record.id),
           Variable.withInt(record.updatedAtUtc),
@@ -514,6 +559,7 @@ class InvoiceRepo {
           Variable.withString(record.unit),
           Variable.withInt(record.ratePaise),
           Variable.withInt(record.amountPaise),
+          Variable<int>(record.gstBps),
         ],
       );
       saved.add(record);
@@ -554,6 +600,15 @@ class InvoiceRepo {
     netPaise: row.read<int>('net_paise'),
     packingNote: row.read<String>('packing_note'),
     enclosures: row.read<String>('enclosures'),
+    paymentTerms: row.read<String>('payment_terms'),
+    referenceNoDate: row.read<String>('reference_no_date'),
+    dispatchedThrough: row.read<String>('dispatched_through'),
+    destination: row.read<String>('destination'),
+    deliveryTerms: row.read<String>('delivery_terms'),
+    irn: row.read<String>('irn'),
+    ackNo: row.read<String>('ack_no'),
+    ackDate: row.read<String>('ack_date'),
+    signedQrCode: row.read<String>('signed_qr_code'),
     status: InvoiceStatus.fromDb(row.read<String>('status')),
     signedPdfPath: row.readNullable<String>('signed_pdf_path'),
     signedPdfSha256: row.readNullable<String>('signed_pdf_sha256'),
@@ -577,5 +632,6 @@ class InvoiceRepo {
     unit: row.read<String>('unit'),
     ratePaise: row.read<int>('rate_paise'),
     amountPaise: row.read<int>('amount_paise'),
+    gstBps: row.readNullable<int>('gst_bps'),
   );
 }

@@ -93,6 +93,22 @@ abstract final class IndianStates {
     return null;
   }
 
+  /// Union Territory GST state codes without a legislature (use `UTGST`
+  /// instead of `SGST` on intra-UT supplies).
+  static const Set<String> utWithoutLegislatureCodes = <String>{
+    '04', // Chandigarh
+    '25', // Daman and Diu (legacy)
+    '26', // Dadra and Nagar Haveli and Daman and Diu
+    '31', // Lakshadweep
+    '35', // Andaman and Nicobar Islands
+    '38', // Ladakh
+  };
+
+  /// Returns `true` if [code] is a Union Territory without legislature
+  /// (where `UTGST` applies instead of `SGST`).
+  static bool isUtWithoutLegislature(String code) =>
+      utWithoutLegislatureCodes.contains(code.trim());
+
   /// Returns `true` if [code] is one of the 38 GST state codes (`01`–`38`).
   static bool isValidCode(String code) => _byCode.containsKey(code.trim());
 }

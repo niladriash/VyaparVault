@@ -195,7 +195,7 @@ flutter build windows --release --obfuscate --split-debug-info=build/symbols/win
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
 ```
 
-The installer outputs to `dist\windows\VyaparVaultSetup_v1.5.0_x64.exe`.
+The installer outputs to `dist\windows\VyaparVaultSetup_v1.6.0_x64.exe`.
 
 > **Note:** On uninstall, encrypted databases and signed PDF artifacts are intentionally preserved so financial records are never accidentally deleted.
 

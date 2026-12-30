@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gst_billing_suite/core/constants/app_changelog.dart';
 import 'package:gst_billing_suite/core/theme/app_theme.dart';
 import 'package:gst_billing_suite/data/db/app_database.dart';
 import 'package:gst_billing_suite/features/settings/presentation/credits_card.dart';
 import 'package:gst_billing_suite/features/settings/presentation/software_update_card.dart';
+import 'package:gst_billing_suite/features/settings/presentation/user_guide_screen.dart';
 import 'package:gst_billing_suite/features/workspace/application/workspace_providers.dart';
 import 'package:gst_billing_suite/features/workspace/presentation/app_shell.dart';
 import 'package:gst_billing_suite/services/update/update_service.dart';
@@ -132,5 +134,53 @@ void main() {
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(find.text('Update Available — v1.3.0'), findsNothing);
+  });
+
+  test('AppChangelog extracts exact version section cleanly', () {
+    const String md = '''
+# Changelog
+
+## [1.6.0] - 2026-12-31
+### Highlights
+- New feature A
+
+## [1.5.0] - 2026-12-30
+### Highlights
+- Google Drive E2EE sync
+
+## [1.4.0] - 2026-12-29
+- Letters
+''';
+    final String v150 = AppChangelog.extractVersionSection(md, 'v1.5.0');
+    expect(v150, contains('Google Drive E2EE sync'));
+    expect(v150, isNot(contains('New feature A')));
+    expect(v150, isNot(contains('Letters')));
+    expect(AppChangelog.extractVersionSection(md, '9.9.9'), isEmpty);
+  });
+
+  testWidgets('UserGuideScreen renders sections, shortcuts, and replays Quick Tour', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const UserGuideScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('User Guide & Help'), findsOneWidget);
+    expect(find.text('Replay Quick Tour'), findsOneWidget);
+    expect(find.text('1. Companies, Parties & Products'), findsOneWidget);
+
+    await tester.tap(find.text('Replay Quick Tour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 1 of 6'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 6'), findsOneWidget);
+    await tester.tap(find.text('Skip Tour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Step 2 of 6'), findsNothing);
   });
 }

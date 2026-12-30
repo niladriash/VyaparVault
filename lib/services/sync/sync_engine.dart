@@ -251,9 +251,12 @@ class SyncEngine {
       'consignee_id, consignee_snapshot_json, seller_snapshot_json, '
       'gross_paise, fwd_mode, fwd_rate_paise, fwd_total_paise, frt_paise, '
       'taxable_paise, tax_type, gst_bps, cgst_paise, sgst_paise, igst_paise, '
-      'net_paise, packing_note, enclosures, status, signed_pdf_path, '
+      'net_paise, packing_note, enclosures, payment_terms, '
+      'reference_no_date, dispatched_through, destination, delivery_terms, '
+      'irn, ack_no, ack_date, signed_qr_code, '
+      'status, signed_pdf_path, '
       'signed_pdf_sha256, signed_at_utc, signer_cn'
-      ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
       'ON CONFLICT(id) DO UPDATE SET '
       'updated_at_utc = excluded.updated_at_utc, '
       'sync_version = excluded.sync_version, '
@@ -264,7 +267,16 @@ class SyncEngine {
       'signed_at_utc = excluded.signed_at_utc, '
       'signer_cn = excluded.signer_cn, '
       'packing_note = excluded.packing_note, '
-      'enclosures = excluded.enclosures',
+      'enclosures = excluded.enclosures, '
+      'payment_terms = excluded.payment_terms, '
+      'reference_no_date = excluded.reference_no_date, '
+      'dispatched_through = excluded.dispatched_through, '
+      'destination = excluded.destination, '
+      'delivery_terms = excluded.delivery_terms, '
+      'irn = excluded.irn, '
+      'ack_no = excluded.ack_no, '
+      'ack_date = excluded.ack_date, '
+      'signed_qr_code = excluded.signed_qr_code',
       variables: <Variable<Object>>[
         Variable.withString(entityId),
         Variable.withInt(remoteUpdated),
@@ -298,6 +310,15 @@ class SyncEngine {
         Variable.withInt((payload['net_paise'] as int?) ?? 0),
         Variable.withString((payload['packing_note'] as String?) ?? ''),
         Variable.withString((payload['enclosures'] as String?) ?? ''),
+        Variable.withString((payload['payment_terms'] as String?) ?? ''),
+        Variable.withString((payload['reference_no_date'] as String?) ?? ''),
+        Variable.withString((payload['dispatched_through'] as String?) ?? ''),
+        Variable.withString((payload['destination'] as String?) ?? ''),
+        Variable.withString((payload['delivery_terms'] as String?) ?? ''),
+        Variable.withString((payload['irn'] as String?) ?? ''),
+        Variable.withString((payload['ack_no'] as String?) ?? ''),
+        Variable.withString((payload['ack_date'] as String?) ?? ''),
+        Variable.withString((payload['signed_qr_code'] as String?) ?? ''),
         Variable.withString(remoteStatus),
         Variable<String>(payload['signed_pdf_path'] as String?),
         Variable<String>(payload['signed_pdf_sha256'] as String?),
@@ -305,6 +326,46 @@ class SyncEngine {
         Variable<String>(payload['signer_cn'] as String?),
       ],
     );
+
+    // Sync invoice line items (including optional per-line gst_bps) so remote
+    // devices receive complete invoices instead of header-only rows.
+    final Object? rawItems = payload['items'];
+    if (rawItems is List<Object?>) {
+      await _db.customUpdate(
+        'DELETE FROM invoice_items WHERE invoice_id = ?',
+        variables: <Variable<Object>>[Variable.withString(entityId)],
+      );
+      for (final Object? entry in rawItems) {
+        if (entry is! Map<String, Object?>) {
+          continue;
+        }
+        await _db.customInsert(
+          'INSERT INTO invoice_items ('
+          'id, updated_at_utc, sync_version, origin_device_id, deleted_at_utc, '
+          'invoice_id, sl_no, product_id, order_no_date, description, hsn_code, '
+          'qty_decimal, unit, rate_paise, amount_paise, gst_bps'
+          ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          variables: <Variable<Object>>[
+            Variable.withString(entry['id'] as String),
+            Variable.withInt((entry['updated_at_utc'] as int?) ?? remoteUpdated),
+            Variable.withInt((entry['sync_version'] as int?) ?? 1),
+            Variable.withString((entry['origin_device_id'] as String?) ?? ''),
+            Variable<int>(entry['deleted_at_utc'] as int?),
+            Variable.withString(entityId),
+            Variable.withInt((entry['sl_no'] as int?) ?? 1),
+            Variable<String>(entry['product_id'] as String?),
+            Variable.withString((entry['order_no_date'] as String?) ?? ''),
+            Variable.withString((entry['description'] as String?) ?? ''),
+            Variable.withString((entry['hsn_code'] as String?) ?? ''),
+            Variable.withString((entry['qty_decimal'] as String?) ?? '0'),
+            Variable.withString((entry['unit'] as String?) ?? 'NOS'),
+            Variable.withInt((entry['rate_paise'] as int?) ?? 0),
+            Variable.withInt((entry['amount_paise'] as int?) ?? 0),
+            Variable<int>(entry['gst_bps'] as int?),
+          ],
+        );
+      }
+    }
 
     final String? signedSha = payload['signed_pdf_sha256'] as String?;
     if (remoteStatus == 'SIGNED' &&

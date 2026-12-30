@@ -167,10 +167,10 @@ void main() {
     expect(text, contains('21/10/2023'));
     expect(text, isNot(contains('24.12.2026')));
     // Watermark must be rasterized (not selectable text glyphs): seller name
-    // appears only in the header and "For ..." signatory line (2 occurrences).
+    // appears only in the header, Bank "A/c Holder", and "For ..." signatory (3 occurrences).
     expect(
       RegExp('SAMPLE INDUSTRIES').allMatches(text).length,
-      2,
+      3,
     );
   });
 
@@ -396,4 +396,548 @@ void main() {
     );
     await db.close();
   });
+
+  test(
+    'PdfInvoiceBuilder honors includeWatermark toggle (smaller PDF without image)',
+    () async {
+      final String sellerJson = jsonEncode(<String, Object?>{
+        'name': 'WATERMARK CHECK LTD',
+        'address': '10 Test Road',
+        'state_name': 'West Bengal',
+        'state_code': '19',
+        'gstin': '19ABCDE1234F1Z5',
+      });
+      final InvoiceRecord inv = InvoiceRecord(
+        id: 'inv-wm',
+        updatedAtUtc: 1,
+        syncVersion: 1,
+        originDeviceId: 'dev-1',
+        companyId: 'co-1',
+        invNo: 'WM/26-27/0001',
+        invDate: '30/12/2026',
+        challanNo: 'CH-1',
+        challanDate: '30/12/2026',
+        vehicleNo: '',
+        supplyDt: '30/12/2026',
+        placeOfSupply: '19',
+        receiverId: 'r1',
+        receiverSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Buyer',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        consigneeId: 'c1',
+        consigneeSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Consignee',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        sellerSnapshotJson: sellerJson,
+        grossPaise: 10000,
+        fwdMode: 'FLAT',
+        fwdRatePaise: 0,
+        fwdTotalPaise: 0,
+        frtPaise: 0,
+        taxablePaise: 10000,
+        taxType: 'CGST_SGST',
+        gstBps: 1800,
+        cgstPaise: 900,
+        sgstPaise: 900,
+        igstPaise: 0,
+        netPaise: 11800,
+        packingNote: '',
+        enclosures: '',
+        status: InvoiceStatus.draft,
+      );
+      final List<InvoiceItemRecord> items = <InvoiceItemRecord>[
+        const InvoiceItemRecord(
+          id: 'item-wm',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-wm',
+          slNo: 1,
+          orderNoDate: '',
+          description: 'Sample Item',
+          hsnCode: '8607',
+          qtyDecimal: '1',
+          unit: 'NOS',
+          ratePaise: 10000,
+          amountPaise: 10000,
+        ),
+      ];
+
+      final BuiltInvoicePdf withWm = await PdfInvoiceBuilder.build(
+        invoice: inv,
+        items: items,
+        includeWatermark: true,
+      );
+      final BuiltInvoicePdf withoutWm = await PdfInvoiceBuilder.build(
+        invoice: inv,
+        items: items,
+        includeWatermark: false,
+      );
+
+      final String withRaw = latin1.decode(withWm.bytes);
+      final String withoutRaw = latin1.decode(withoutWm.bytes);
+      expect(withRaw.contains('/Subtype /Image'), isTrue);
+      expect(withoutRaw.contains('/Subtype /Image'), isFalse);
+      expect(withoutWm.bytes.length, lessThan(withWm.bytes.length));
+    },
+  );
+
+  test(
+    'PdfInvoiceBuilder Group 1: E.&O.E., tax words, Total Qty, A/c Holder, UTGST, and 3-copy mode',
+    () async {
+      final InvoiceRecord utInv = InvoiceRecord(
+        id: 'inv-g1',
+        updatedAtUtc: 1,
+        syncVersion: 1,
+        originDeviceId: 'dev-1',
+        companyId: 'co-1',
+        invNo: 'G1/26-27/0001',
+        invDate: '30/12/2026',
+        challanNo: 'CH-1',
+        challanDate: '30/12/2026',
+        vehicleNo: '',
+        supplyDt: '30/12/2026',
+        placeOfSupply: '04', // Chandigarh (UT without legislature -> UTGST)
+        receiverId: 'r1',
+        receiverSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'UT Buyer',
+          'state_name': 'Chandigarh',
+          'state_code': '04',
+          'gstin': '04ABCDE1234F1Z5',
+        }),
+        consigneeId: 'c1',
+        consigneeSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'UT Consignee',
+          'state_name': 'Chandigarh',
+          'state_code': '04',
+          'gstin': '04ABCDE1234F1Z5',
+        }),
+        sellerSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'ACME STEELS',
+          'address': 'Plot 1',
+          'state_name': 'Chandigarh',
+          'state_code': '04',
+          'gstin': '04ABCDE1234F1Z5',
+          'bank_name': 'SBI',
+          'account_no': '123456',
+          'ifsc': 'SBIN0001234',
+        }),
+        grossPaise: 2160000,
+        fwdMode: 'FLAT',
+        fwdRatePaise: 0,
+        fwdTotalPaise: 0,
+        frtPaise: 0,
+        taxablePaise: 2160000,
+        taxType: 'CGST_SGST',
+        gstBps: 1800,
+        cgstPaise: 194400,
+        sgstPaise: 194400,
+        igstPaise: 0,
+        netPaise: 2548800,
+        packingNote: '',
+        enclosures: '',
+        status: InvoiceStatus.draft,
+      );
+      final List<InvoiceItemRecord> uniformItems = <InvoiceItemRecord>[
+        const InvoiceItemRecord(
+          id: 'i1',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g1',
+          slNo: 1,
+          description: 'MIG Wire 1.2mm',
+          hsnCode: '7229',
+          qtyDecimal: '125',
+          unit: 'KGS',
+          ratePaise: 9600,
+          amountPaise: 1200000,
+        ),
+        const InvoiceItemRecord(
+          id: 'i2',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g1',
+          slNo: 2,
+          description: 'MIG Wire 0.8mm',
+          hsnCode: '7229',
+          qtyDecimal: '100',
+          unit: 'KGS',
+          ratePaise: 9600,
+          amountPaise: 960000,
+        ),
+      ];
+
+      final BuiltInvoicePdf built3 = await PdfInvoiceBuilder.build(
+        invoice: utInv,
+        items: uniformItems,
+        includeWatermark: false,
+        copyLabels: PdfInvoiceBuilder.triplicateCopyLabels,
+      );
+      final PdfDocument doc = PdfDocument(inputBytes: built3.bytes);
+      expect(doc.pages.count, 3);
+      final String text = PdfTextExtractor(doc).extractText();
+      doc.dispose();
+
+      expect(text, contains('ORIGINAL FOR RECIPIENT'));
+      expect(text, contains('DUPLICATE FOR TRANSPORTER'));
+      expect(text, contains('TRIPLICATE FOR SUPPLIER'));
+      expect(text, contains('Page 1 of 3'));
+      expect(text, contains('Page 3 of 3'));
+      expect(text, contains('E. & O.E.'));
+      expect(text, contains('Tax Amount (in words)'));
+      expect(text, contains('Three Thousand Eight Hundred Eighty Eight'));
+      expect(text, contains('Total Qty'));
+      expect(text, contains('225 KGS'));
+      expect(text, contains('A/c Holder'));
+      expect(text, contains('ACME STEELS'));
+      expect(text, contains('UTGST 9%'));
+    },
+  );
+
+  test(
+    'PdfInvoiceBuilder Group 2: HSN/SAC tax summary table & optional Round-Off to ₹1',
+    () async {
+      final InvoiceRecord inv = InvoiceRecord(
+        id: 'inv-g2',
+        updatedAtUtc: 1,
+        syncVersion: 1,
+        originDeviceId: 'dev-1',
+        companyId: 'co-1',
+        invNo: 'G2/26-27/0002',
+        invDate: '30/12/2026',
+        challanNo: 'CH-2',
+        challanDate: '30/12/2026',
+        vehicleNo: 'WB11CD5678',
+        supplyDt: '30/12/2026',
+        placeOfSupply: '19',
+        receiverId: 'r1',
+        receiverSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Buyer',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        consigneeId: 'c1',
+        consigneeSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Consignee',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        sellerSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'ACME STEELS',
+          'address': 'Plot 1',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        grossPaise: 30000,
+        fwdMode: 'FLAT',
+        fwdRatePaise: 0,
+        fwdTotalPaise: 0,
+        frtPaise: 0,
+        taxablePaise: 30000,
+        taxType: 'CGST_SGST',
+        gstBps: 1800,
+        cgstPaise: 2700,
+        sgstPaise: 2700,
+        igstPaise: 0,
+        netPaise: 35460, // rem 60 >= 50 -> Round Off +0.40 -> 355.00
+        packingNote: '',
+        enclosures: '',
+        status: InvoiceStatus.draft,
+      );
+      final List<InvoiceItemRecord> multiHsnItems = <InvoiceItemRecord>[
+        const InvoiceItemRecord(
+          id: 'i1',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g2',
+          slNo: 1,
+          description: 'MIG Wire',
+          hsnCode: '7229',
+          qtyDecimal: '1',
+          unit: 'KGS',
+          ratePaise: 10000,
+          amountPaise: 10000,
+        ),
+        const InvoiceItemRecord(
+          id: 'i2',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g2',
+          slNo: 2,
+          description: 'Tail Lamp Bracket',
+          hsnCode: '8607',
+          qtyDecimal: '2',
+          unit: 'NOS',
+          ratePaise: 10000,
+          amountPaise: 20000,
+        ),
+      ];
+
+      final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
+        invoice: inv,
+        items: multiHsnItems,
+        includeWatermark: false,
+        roundOffToRupee: true,
+      );
+      final PdfDocument doc = PdfDocument(inputBytes: built.bytes);
+      final String text = PdfTextExtractor(doc).extractText();
+      doc.dispose();
+
+      expect(text, contains('HSN/SAC'));
+      expect(text, contains('7229'));
+      expect(text, contains('8607'));
+      expect(text, contains('Total Tax'));
+      expect(text, contains('Round Off'));
+      expect(text, contains('+0.40'));
+      expect(text, contains('355.00'));
+      expect(text, contains('Three Hundred Fifty Five Only'));
+    },
+  );
+
+  test(
+    'PdfInvoiceBuilder Group 3: Trade/Dispatch fields & mixed per-line GST (12% + 18%)',
+    () async {
+      final InvoiceRecord inv = InvoiceRecord(
+        id: 'inv-g3',
+        updatedAtUtc: 1,
+        syncVersion: 1,
+        originDeviceId: 'dev-1',
+        companyId: 'co-1',
+        invNo: 'G3/26-27/0003',
+        invDate: '30/12/2026',
+        challanNo: 'CH-3',
+        challanDate: '30/12/2026',
+        vehicleNo: 'WB11XY9876',
+        supplyDt: '30/12/2026',
+        placeOfSupply: '19',
+        receiverId: 'r1',
+        receiverSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Buyer',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        consigneeId: 'c1',
+        consigneeSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Consignee',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        sellerSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'ACME STEELS',
+          'address': 'Plot 1',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        grossPaise: 300000,
+        fwdMode: 'FLAT',
+        fwdRatePaise: 0,
+        fwdTotalPaise: 0,
+        frtPaise: 0,
+        taxablePaise: 300000,
+        taxType: 'CGST_SGST',
+        gstBps: 1800,
+        cgstPaise: 24000, // 60.00 + 180.00
+        sgstPaise: 24000, // 60.00 + 180.00
+        igstPaise: 0,
+        netPaise: 348000,
+        packingNote: '',
+        enclosures: '',
+        paymentTerms: '30 Days Credit / NEFT',
+        referenceNoDate: 'REF-99 / 28/12/2026',
+        dispatchedThrough: 'VRL Logistics',
+        destination: 'Howrah',
+        deliveryTerms: 'F.O.R. Destination',
+        status: InvoiceStatus.draft,
+      );
+      final List<InvoiceItemRecord> items = <InvoiceItemRecord>[
+        const InvoiceItemRecord(
+          id: 'g3-1',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g3',
+          slNo: 1,
+          description: 'Gasket Sheet',
+          hsnCode: '6815',
+          qtyDecimal: '10',
+          unit: 'NOS',
+          ratePaise: 10000,
+          amountPaise: 100000,
+          gstBps: 1200, // 12%
+        ),
+        const InvoiceItemRecord(
+          id: 'g3-2',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g3',
+          slNo: 2,
+          description: 'Tail Lamp Bracket',
+          hsnCode: '8607',
+          qtyDecimal: '10',
+          unit: 'NOS',
+          ratePaise: 20000,
+          amountPaise: 200000,
+          gstBps: 1800, // 18%
+        ),
+      ];
+
+      final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
+        invoice: inv,
+        items: items,
+        includeWatermark: false,
+      );
+      final PdfDocument doc = PdfDocument(inputBytes: built.bytes);
+      final String text = PdfTextExtractor(doc).extractText();
+      doc.dispose();
+
+      expect(text, contains('30 Days Credit / NEFT'));
+      expect(text, contains('REF-99 / 28/12/2026'));
+      expect(text, contains('VRL Logistics'));
+      expect(text, contains('Howrah'));
+      expect(text, contains('F.O.R. Destination'));
+      expect(text, contains('6%'));
+      expect(text, contains('60.00'));
+      expect(text, contains('9%'));
+      expect(text, contains('180.00'));
+      expect(text, contains('480.00'));
+    },
+  );
+
+  test(
+    'PdfInvoiceBuilder Group 4: optional e-Invoice strip (IRN, Ack, vector QR) hidden when blank',
+    () async {
+      final InvoiceRecord base = InvoiceRecord(
+        id: 'inv-g4',
+        updatedAtUtc: 1,
+        syncVersion: 1,
+        originDeviceId: 'dev-1',
+        companyId: 'co-1',
+        invNo: 'G4/26-27/0004',
+        invDate: '30/12/2026',
+        challanNo: 'CH-4',
+        challanDate: '30/12/2026',
+        placeOfSupply: '19',
+        receiverId: 'r1',
+        receiverSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Buyer',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        consigneeId: 'c1',
+        consigneeSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'Demo Consignee',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        sellerSnapshotJson: jsonEncode(<String, Object?>{
+          'name': 'ACME STEELS',
+          'address': 'Plot 1',
+          'state_name': 'West Bengal',
+          'state_code': '19',
+          'gstin': '19ABCDE1234F1Z5',
+        }),
+        grossPaise: 100000,
+        fwdMode: 'FLAT',
+        taxablePaise: 100000,
+        taxType: 'CGST_SGST',
+        gstBps: 1800,
+        cgstPaise: 9000,
+        sgstPaise: 9000,
+        netPaise: 118000,
+        status: InvoiceStatus.draft,
+      );
+      final List<InvoiceItemRecord> items = <InvoiceItemRecord>[
+        const InvoiceItemRecord(
+          id: 'g4-1',
+          updatedAtUtc: 1,
+          syncVersion: 1,
+          originDeviceId: 'dev-1',
+          invoiceId: 'inv-g4',
+          slNo: 1,
+          description: 'Steel Plate',
+          hsnCode: '7208',
+          qtyDecimal: '10',
+          unit: 'KGS',
+          ratePaise: 10000,
+          amountPaise: 100000,
+        ),
+      ];
+
+      // Without e-Invoice fields: strip MUST stay completely hidden.
+      final BuiltInvoicePdf withoutEInv = await PdfInvoiceBuilder.build(
+        invoice: base,
+        items: items,
+        includeWatermark: false,
+      );
+      final PdfDocument docWithout = PdfDocument(inputBytes: withoutEInv.bytes);
+      final String textWithout = PdfTextExtractor(docWithout).extractText();
+      docWithout.dispose();
+      expect(textWithout, isNot(contains('e-INVOICE')));
+      expect(textWithout, isNot(contains('IRN:')));
+
+      // With e-Invoice fields: strip & vector QR render cleanly.
+      final InvoiceRecord withFields = InvoiceRecord(
+        id: base.id,
+        updatedAtUtc: base.updatedAtUtc,
+        syncVersion: base.syncVersion,
+        originDeviceId: base.originDeviceId,
+        companyId: base.companyId,
+        invNo: base.invNo,
+        invDate: base.invDate,
+        challanNo: base.challanNo,
+        challanDate: base.challanDate,
+        placeOfSupply: base.placeOfSupply,
+        receiverId: base.receiverId,
+        receiverSnapshotJson: base.receiverSnapshotJson,
+        consigneeId: base.consigneeId,
+        consigneeSnapshotJson: base.consigneeSnapshotJson,
+        sellerSnapshotJson: base.sellerSnapshotJson,
+        grossPaise: base.grossPaise,
+        fwdMode: base.fwdMode,
+        taxablePaise: base.taxablePaise,
+        taxType: base.taxType,
+        gstBps: base.gstBps,
+        cgstPaise: base.cgstPaise,
+        sgstPaise: base.sgstPaise,
+        netPaise: base.netPaise,
+        irn: '8ff079126f10355bc352a3fb1f89145b839410f46fec660158a33dc1545bdf46',
+        ackNo: '182624882667734',
+        ackDate: '26/12/2026',
+        signedQrCode: 'https://einvoice1.gst.gov.in/verify?irn=8ff079126f10355bc352',
+      );
+      final BuiltInvoicePdf withEInv = await PdfInvoiceBuilder.build(
+        invoice: withFields,
+        items: items,
+        includeWatermark: false,
+      );
+      final PdfDocument docWith = PdfDocument(inputBytes: withEInv.bytes);
+      final String textWith = PdfTextExtractor(docWith).extractText();
+      docWith.dispose();
+      expect(textWith, contains('e-INVOICE'));
+      expect(textWith, contains('8ff079126f10355bc352a3fb1f89145b839410f46fec660158'));
+      expect(textWith, contains('182624882667734'));
+      expect(textWith, contains('26/12/2026'));
+      // Vector QR draws dark rectangles without embedding a raster image.
+      expect(withEInv.bytes.length, greaterThan(withoutEInv.bytes.length));
+    },
+  );
 }

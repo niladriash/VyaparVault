@@ -31,6 +31,7 @@ final class InvoiceItemRecord {
     required this.unit,
     required this.ratePaise,
     required this.amountPaise,
+    this.gstBps,
   });
 
   final String id;
@@ -49,6 +50,10 @@ final class InvoiceItemRecord {
   final int ratePaise;
   final int amountPaise;
 
+  /// Optional per-line GST rate in basis points (`1200` = `12%`, `1800` = `18%`).
+  /// When `null`, inherits the invoice header's [InvoiceRecord.gstBps].
+  final int? gstBps;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'updated_at_utc': updatedAtUtc,
@@ -65,6 +70,7 @@ final class InvoiceItemRecord {
     'unit': unit,
     'rate_paise': ratePaise,
     'amount_paise': amountPaise,
+    'gst_bps': gstBps,
   };
 }
 
@@ -103,6 +109,15 @@ final class InvoiceRecord {
     required this.netPaise,
     this.packingNote = '',
     this.enclosures = '',
+    this.paymentTerms = '',
+    this.referenceNoDate = '',
+    this.dispatchedThrough = '',
+    this.destination = '',
+    this.deliveryTerms = '',
+    this.irn = '',
+    this.ackNo = '',
+    this.ackDate = '',
+    this.signedQrCode = '',
     this.status = InvoiceStatus.draft,
     this.signedPdfPath,
     this.signedPdfSha256,
@@ -142,6 +157,15 @@ final class InvoiceRecord {
   final int netPaise;
   final String packingNote;
   final String enclosures;
+  final String paymentTerms;
+  final String referenceNoDate;
+  final String dispatchedThrough;
+  final String destination;
+  final String deliveryTerms;
+  final String irn;
+  final String ackNo;
+  final String ackDate;
+  final String signedQrCode;
   final InvoiceStatus status;
   final String? signedPdfPath;
   final String? signedPdfSha256;
@@ -181,6 +205,15 @@ final class InvoiceRecord {
     'net_paise': netPaise,
     'packing_note': packingNote,
     'enclosures': enclosures,
+    'payment_terms': paymentTerms,
+    'reference_no_date': referenceNoDate,
+    'dispatched_through': dispatchedThrough,
+    'destination': destination,
+    'delivery_terms': deliveryTerms,
+    'irn': irn,
+    'ack_no': ackNo,
+    'ack_date': ackDate,
+    'signed_qr_code': signedQrCode,
     'status': status.dbValue,
     'signed_pdf_path': signedPdfPath,
     'signed_pdf_sha256': signedPdfSha256,

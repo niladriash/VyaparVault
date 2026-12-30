@@ -230,6 +230,8 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: _nameCtrl,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Party Name *'),
                   validator: (String? v) =>
                       (v ?? '').trim().isEmpty ? 'Required' : null,

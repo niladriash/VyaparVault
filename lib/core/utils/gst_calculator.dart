@@ -24,8 +24,12 @@ enum TaxType {
 final class GstLineInput {
   /// Creates a [GstLineInput].
   ///
-  /// Throws [ArgumentError] if [quantity] or [ratePaise] is negative.
-  GstLineInput({required this.quantity, required this.ratePaise}) {
+  /// Throws [ArgumentError] if [quantity], [ratePaise], or [gstBps] is invalid.
+  GstLineInput({
+    required this.quantity,
+    required this.ratePaise,
+    this.gstBps,
+  }) {
     if (quantity < Decimal.zero) {
       throw ArgumentError.value(
         quantity,
@@ -40,6 +44,13 @@ final class GstLineInput {
         'Rate cannot be negative.',
       );
     }
+    if (gstBps != null && (gstBps! < 0 || gstBps! > 10000)) {
+      throw ArgumentError.value(
+        gstBps,
+        'gstBps',
+        'Line GST rate in basis points must be between 0 and 10000.',
+      );
+    }
   }
 
   /// Item quantity as an exact [Decimal] (e.g., `1950` or `12.50`).
@@ -47,6 +58,9 @@ final class GstLineInput {
 
   /// Unit rate in integer paise (e.g., `9000` for `Rs. 90.00`).
   final int ratePaise;
+
+  /// Optional per-line GST rate in basis points (inherits invoice default if `null`).
+  final int? gstBps;
 }
 
 /// Complete invoice input passed to [GstCalculator.calculate].
@@ -208,10 +222,41 @@ abstract final class GstCalculator {
         : TaxType.igst;
     final TaxType effectiveTaxType = input.taxTypeOverride ?? autoTaxType;
 
-    final int totalTaxPaise = IndianCurrency.roundRatioHalfUp(
-      BigInt.from(taxablePaise) * BigInt.from(input.gstBps),
-      _bpsDenominator,
+    final bool hasMixedRates = input.lines.any(
+      (GstLineInput line) => line.gstBps != null && line.gstBps != input.gstBps,
     );
+
+    final int totalTaxPaise;
+    if (!hasMixedRates || input.lines.isEmpty || grossPaise == 0) {
+      totalTaxPaise = IndianCurrency.roundRatioHalfUp(
+        BigInt.from(taxablePaise) * BigInt.from(input.gstBps),
+        _bpsDenominator,
+      );
+    } else {
+      // Allocate FWD + FRT proportionally across lines (exact BigInt integer
+      // paise, last line absorbs remainder) and sum each line's tax at its
+      // own GST rate.
+      final BigInt taxableBig = BigInt.from(taxablePaise);
+      final BigInt grossBig = BigInt.from(grossPaise);
+      int allocatedTaxable = 0;
+      int taxSum = 0;
+      for (int i = 0; i < input.lines.length; i++) {
+        final int lineTaxable;
+        if (i == input.lines.length - 1) {
+          lineTaxable = taxablePaise - allocatedTaxable;
+        } else {
+          lineTaxable =
+              ((taxableBig * BigInt.from(lineAmounts[i])) ~/ grossBig).toInt();
+          allocatedTaxable += lineTaxable;
+        }
+        final int lineRateBps = input.lines[i].gstBps ?? input.gstBps;
+        taxSum += IndianCurrency.roundRatioHalfUp(
+          BigInt.from(lineTaxable) * BigInt.from(lineRateBps),
+          _bpsDenominator,
+        );
+      }
+      totalTaxPaise = taxSum;
+    }
 
     final (int cgstPaise, int sgstPaise, int igstPaise) = switch (
       effectiveTaxType

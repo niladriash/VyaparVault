@@ -53,6 +53,11 @@ void main() {
     await tester.tap(find.text('Continue as Guest (Offline)'));
     await tester.pumpAndSettle();
 
+    // First-run Quick Tour launches automatically after setup; dismiss it.
+    expect(find.text('Step 1 of 6'), findsOneWidget);
+    await tester.tap(find.text('Skip Tour'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Welcome to VyaparVault'), findsOneWidget);
     expect(find.text('Quick Setup Checklist'), findsOneWidget);
 

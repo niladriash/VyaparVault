@@ -27,6 +27,7 @@ final class AuthUiState {
     this.isGuestMode = true,
     this.hasRecoveryEnvelope = false,
     this.pendingRecoveryKey,
+    this.pendingQuickTour = false,
   });
 
   final AuthStatus status;
@@ -41,6 +42,10 @@ final class AuthUiState {
   /// One-time in-memory Recovery Key shown immediately after Google Sign-Up.
   /// Never persisted to disk or logged.
   final String? pendingRecoveryKey;
+
+  /// Set `true` only after genuine first-run setup so [QuickTourDialog] shows
+  /// automatically once when the user first installs the application.
+  final bool pendingQuickTour;
 
   bool get hasGoogleAccount => googleEmail != null && googleEmail!.isNotEmpty;
 
@@ -58,6 +63,7 @@ final class AuthUiState {
     bool? hasRecoveryEnvelope,
     String? pendingRecoveryKey,
     bool clearPendingRecoveryKey = false,
+    bool? pendingQuickTour,
   }) => AuthUiState(
     status: status ?? this.status,
     isBusy: isBusy ?? this.isBusy,
@@ -72,6 +78,7 @@ final class AuthUiState {
     pendingRecoveryKey: clearPendingRecoveryKey
         ? null
         : (pendingRecoveryKey ?? this.pendingRecoveryKey),
+    pendingQuickTour: pendingQuickTour ?? this.pendingQuickTour,
   );
 }
 
@@ -189,6 +196,7 @@ final class AuthController extends Notifier<AuthUiState> {
         );
       }
 
+      state = state.copyWith(pendingQuickTour: true);
       _activateUnlockedSession(unlocked);
       return recoveryKey;
     } on GoogleAuthException catch (e) {
@@ -237,6 +245,11 @@ final class AuthController extends Notifier<AuthUiState> {
   /// Clears the one-time in-memory Recovery Key once acknowledged by the user.
   void clearPendingRecoveryKey() {
     state = state.copyWith(clearPendingRecoveryKey: true);
+  }
+
+  /// Marks the first-run Quick Tour as shown for this session.
+  void clearPendingQuickTour() {
+    state = state.copyWith(pendingQuickTour: false);
   }
 
   /// Unlinks Google and switches the vault back to Offline Guest Mode.

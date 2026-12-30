@@ -142,6 +142,15 @@ CREATE TABLE IF NOT EXISTS invoices (
   net_paise INTEGER NOT NULL CHECK (net_paise >= 0),
   packing_note TEXT NOT NULL DEFAULT '',
   enclosures TEXT NOT NULL DEFAULT '',
+  payment_terms TEXT NOT NULL DEFAULT '',
+  reference_no_date TEXT NOT NULL DEFAULT '',
+  dispatched_through TEXT NOT NULL DEFAULT '',
+  destination TEXT NOT NULL DEFAULT '',
+  delivery_terms TEXT NOT NULL DEFAULT '',
+  irn TEXT NOT NULL DEFAULT '',
+  ack_no TEXT NOT NULL DEFAULT '',
+  ack_date TEXT NOT NULL DEFAULT '',
+  signed_qr_code TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SIGNED')),
   signed_pdf_path TEXT,
   signed_pdf_sha256 TEXT,
@@ -165,7 +174,8 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   qty_decimal TEXT NOT NULL,
   unit TEXT NOT NULL,
   rate_paise INTEGER NOT NULL CHECK (rate_paise >= 0),
-  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0)
+  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
+  gst_bps INTEGER CHECK (gst_bps IS NULL OR (gst_bps >= 0 AND gst_bps <= 10000))
 )''',
     '''
 CREATE TABLE IF NOT EXISTS audit_logs (

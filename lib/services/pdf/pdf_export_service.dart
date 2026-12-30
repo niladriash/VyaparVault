@@ -67,6 +67,9 @@ class PdfExportService {
     required InvoiceRecord invoice,
     required List<InvoiceItemRecord> items,
     bool forceUnsigned = false,
+    bool includeWatermark = true,
+    List<String> copyLabels = PdfInvoiceBuilder.defaultCopyLabels,
+    bool roundOffToRupee = false,
   }) async {
     final String safeStem = Validators.sanitizeInvoiceFilename(invoice.invNo);
     Uint8List? bytes;
@@ -87,6 +90,9 @@ class PdfExportService {
       final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
         invoice: invoice,
         items: items,
+        includeWatermark: includeWatermark,
+        copyLabels: copyLabels,
+        roundOffToRupee: roundOffToRupee,
       );
       bytes = built.bytes;
     }

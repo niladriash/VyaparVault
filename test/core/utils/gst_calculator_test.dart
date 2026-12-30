@@ -152,5 +152,33 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('computes mixed per-line GST rates (12% + 18%) in exact paise', () {
+      final GstCalculationResult result = GstCalculator.calculate(
+        GstCalculationInput(
+          lines: <GstLineInput>[
+            GstLineInput(
+              quantity: Decimal.fromInt(10),
+              ratePaise: 10000, // 1,000.00 @ 12%
+              gstBps: 1200,
+            ),
+            GstLineInput(
+              quantity: Decimal.fromInt(10),
+              ratePaise: 20000, // 2,000.00 @ 18%
+              gstBps: 1800,
+            ),
+          ],
+          sellerStateCode: '19',
+          placeOfSupplyStateCode: '19',
+          gstBps: 1800,
+        ),
+      );
+      expect(result.grossPaise, 300000);
+      expect(result.taxablePaise, 300000);
+      // 12% of 1000 = 120.00; 18% of 2000 = 360.00 -> total tax 480.00 (240+240)
+      expect(result.cgstPaise, 24000);
+      expect(result.sgstPaise, 24000);
+      expect(result.netPaise, 348000);
+    });
   });
 }

@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'dart:ui' as ui;
 
 import 'package:decimal/decimal.dart';
+import 'package:qr/qr.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../../core/constants/indian_states.dart';
@@ -31,6 +32,24 @@ final class BuiltInvoicePdf {
 
   /// Zero-based page index containing [signatureBounds].
   final int signaturePageIndex;
+}
+
+final class _HsnTaxRow {
+  const _HsnTaxRow({
+    required this.hsn,
+    required this.gstBps,
+    required this.taxablePaise,
+    required this.cgstPaise,
+    required this.sgstPaise,
+    required this.igstPaise,
+  });
+
+  final String hsn;
+  final int gstBps;
+  final int taxablePaise;
+  final int cgstPaise;
+  final int sgstPaise;
+  final int igstPaise;
 }
 
 final class _InvoiceFonts {
@@ -146,11 +165,29 @@ abstract final class PdfInvoiceBuilder {
   static final PdfColor _surfaceTint = PdfColor(244, 244, 244);
   static final PdfColor _white = PdfColor(255, 255, 255);
 
+  /// Default statutory single copy label.
+  static const List<String> defaultCopyLabels = <String>[
+    'ORIGINAL FOR RECIPIENT',
+  ];
+
+  /// Standard 3-copy GST set (Recipient, Transporter, Supplier).
+  static const List<String> triplicateCopyLabels = <String>[
+    'ORIGINAL FOR RECIPIENT',
+    'DUPLICATE FOR TRANSPORTER',
+    'TRIPLICATE FOR SUPPLIER',
+  ];
+
   /// Renders [invoice] and [items] into a modern B&W A4 GST Tax Invoice PDF.
   static Future<BuiltInvoicePdf> build({
     required InvoiceRecord invoice,
     required List<InvoiceItemRecord> items,
+    bool includeWatermark = true,
+    List<String> copyLabels = defaultCopyLabels,
+    bool roundOffToRupee = false,
   }) async {
+    final List<String> effectiveCopies = copyLabels.isEmpty
+        ? defaultCopyLabels
+        : copyLabels;
     final Map<String, Object?> seller = _decodeSnapshot(
       invoice.sellerSnapshotJson,
     );
@@ -166,13 +203,72 @@ abstract final class PdfInvoiceBuilder {
       ..size = _a4Size
       ..margins.all = _margin;
 
-    final PdfPage page = document.pages.add();
+    final _InvoiceFonts fonts = _InvoiceFonts.load();
+    final String sellerName = _str(seller, 'name').trim().toUpperCase();
+    final Size wmArea = Size(
+      _a4Size.width - (_margin * 2),
+      _a4Size.height - (_margin * 2) - _footerStripH,
+    );
+    final Uint8List? watermarkPng = includeWatermark
+        ? await _renderWatermarkPng(
+            companyName: sellerName.isEmpty
+                ? 'ORIGINAL TAX INVOICE'
+                : sellerName,
+            area: wmArea,
+          )
+        : null;
+
+    Rect firstSigBounds = Rect.zero;
+    for (int copyIndex = 0; copyIndex < effectiveCopies.length; copyIndex++) {
+      final PdfPage page = document.pages.add();
+      final Rect pageSigBounds = _renderInvoicePage(
+        page: page,
+        invoice: invoice,
+        items: items,
+        seller: seller,
+        receiver: receiver,
+        consignee: consignee,
+        fonts: fonts,
+        watermarkPng: watermarkPng,
+        copyLabel: effectiveCopies[copyIndex],
+        pageNumber: copyIndex + 1,
+        totalPages: effectiveCopies.length,
+        roundOffToRupee: roundOffToRupee,
+      );
+      if (copyIndex == 0) {
+        firstSigBounds = pageSigBounds;
+      }
+    }
+
+    final List<int> rawBytes = await document.save();
+    document.dispose();
+
+    return BuiltInvoicePdf(
+      bytes: Uint8List.fromList(rawBytes),
+      signatureBounds: firstSigBounds,
+      signaturePageIndex: 0,
+    );
+  }
+
+  static Rect _renderInvoicePage({
+    required PdfPage page,
+    required InvoiceRecord invoice,
+    required List<InvoiceItemRecord> items,
+    required Map<String, Object?> seller,
+    required Map<String, Object?> receiver,
+    required Map<String, Object?> consignee,
+    required _InvoiceFonts fonts,
+    required Uint8List? watermarkPng,
+    required String copyLabel,
+    required int pageNumber,
+    required int totalPages,
+    required bool roundOffToRupee,
+  }) {
     final PdfGraphics g = page.graphics;
     final Size clientSize = page.getClientSize();
     final double w = clientSize.width;
     final double docH = clientSize.height - _footerStripH;
 
-    final _InvoiceFonts fonts = _InvoiceFonts.load();
     final PdfBrush blackBrush = PdfSolidBrush(_black);
     final PdfBrush darkBrush = PdfSolidBrush(_darkGray);
     final PdfBrush mutedBrush = PdfSolidBrush(_mutedGray);
@@ -224,8 +320,18 @@ abstract final class PdfInvoiceBuilder {
         2.0;
     final double band1H = band1LeftH < 78.0 ? 78.0 : band1LeftH;
 
+    final bool hasTradeRow =
+        invoice.paymentTerms.trim().isNotEmpty ||
+        invoice.referenceNoDate.trim().isNotEmpty ||
+        invoice.dispatchedThrough.trim().isNotEmpty ||
+        invoice.destination.trim().isNotEmpty;
+    final bool hasDeliveryTerms = invoice.deliveryTerms.trim().isNotEmpty;
     const double band2RowH = 29.0;
-    const double band2H = band2RowH * 2;
+    const double band2CompactRowH = 24.0;
+    final double band2H =
+        (band2RowH * 2) +
+        (hasTradeRow ? band2CompactRowH : 0.0) +
+        (hasDeliveryTerms ? 16.0 : 0.0);
 
     final double halfW = w / 2;
     final double partyInnerW = halfW - (_pad * 2);
@@ -242,20 +348,42 @@ abstract final class PdfInvoiceBuilder {
     final double band3H = (receiverH > consigneeH ? receiverH : consigneeH)
         .clamp(88.0, 190.0);
 
-    const double band5H = 128.0;
-    const double band6H = 30.0;
-    const double band7MinH = 104.0;
-    const double headerH = 22.0;
+    final List<_HsnTaxRow> hsnRows = _buildHsnSummary(
+      items: items,
+      invoice: invoice,
+    );
+    const double hsnHeaderH = 22.0;
+    const double hsnRowH = 13.0;
+    const double hsnTotalH = 14.0;
+    final double hsnH = hsnRows.isEmpty
+        ? 0.0
+        : hsnHeaderH + (hsnRows.length * hsnRowH) + hsnTotalH;
 
-    final double band1Y = 0;
+    const double band5H = 138.0;
+    const double band6H = 44.0;
+    const double band7MinH = 98.0;
+    const double headerH = 22.0;
+    const double totalRowH = 18.0;
+
+    final bool hasEInvoice =
+        invoice.irn.trim().isNotEmpty ||
+        invoice.ackNo.trim().isNotEmpty ||
+        invoice.ackDate.trim().isNotEmpty ||
+        invoice.signedQrCode.trim().isNotEmpty;
+    final bool hasQr = invoice.signedQrCode.trim().isNotEmpty;
+    final double eInvH = hasEInvoice ? (hasQr ? 68.0 : 40.0) : 0.0;
+
+    final double eInvY = 0;
+    final double band1Y = eInvH;
     final double band2Y = band1Y + band1H;
     final double band3Y = band2Y + band2H;
     final double band4Y = band3Y + band3H;
     final double tableH =
-        (docH - band4Y - band5H - band6H - band7MinH).clamp(150.0, 420.0);
+        (docH - band4Y - band5H - band6H - hsnH - band7MinH).clamp(76.0, 400.0);
     final double band5Y = band4Y + tableH;
     final double band6Y = band5Y + band5H;
-    final double band7Y = band6Y + band6H;
+    final double hsnY = band6Y + band6H;
+    final double band7Y = hsnY + hsnH;
     final double band7H = docH - band7Y;
 
     // 1. Subtle monochrome surface fills (below watermark).
@@ -274,11 +402,9 @@ abstract final class PdfInvoiceBuilder {
 
     // 2. Tamper-evident diagonal repeating Company Name watermark (rasterized
     // as a transparent high-DPI PNG bitmap so it cannot be selected/copied).
-    await _drawWatermark(
-      g,
-      companyName: sellerName.isEmpty ? 'ORIGINAL TAX INVOICE' : sellerName,
-      area: Size(w, docH),
-    );
+    if (watermarkPng != null) {
+      g.drawImage(PdfBitmap(watermarkPng), Rect.fromLTWH(1, 1, w - 2, docH - 2));
+    }
 
     // 3. Outer frame and top accent strip (strict monochrome black).
     g.drawRectangle(
@@ -289,6 +415,55 @@ abstract final class PdfInvoiceBuilder {
       pen: outerPen,
       bounds: Rect.fromLTWH(0, 0, w, docH),
     );
+
+    // --- OPTIONAL e-INVOICE STRIP (Only rendered when >₹5 Cr IRN/QR entered) ---
+    if (hasEInvoice) {
+      g.drawRectangle(
+        brush: tintBrush,
+        bounds: Rect.fromLTWH(0.5, eInvY + 3.0, w - 1, eInvH - 3.5),
+      );
+      final double qrSize = hasQr ? (eInvH - 10.0) : 0.0;
+      final double textW = hasQr ? (w - qrSize - (_pad * 3)) : (w - (_pad * 2));
+      g.drawString(
+        'e-INVOICE',
+        fonts.section,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(_pad, eInvY + 7, textW, 10),
+      );
+      double ey = eInvY + 19;
+      if (invoice.irn.trim().isNotEmpty) {
+        g.drawString(
+          'IRN: ${invoice.irn.trim()}',
+          fonts.smallBold,
+          brush: blackBrush,
+          bounds: Rect.fromLTWH(_pad, ey, textW, 20),
+        );
+        ey += hasQr ? 20 : 10;
+      }
+      final String ackLine = <String>[
+        if (invoice.ackNo.trim().isNotEmpty) 'Ack No.: ${invoice.ackNo.trim()}',
+        if (invoice.ackDate.trim().isNotEmpty)
+          'Ack Date: ${DateFormatUtils.displayDdMmYyyy(invoice.ackDate.trim())}',
+      ].join('    |    ');
+      if (ackLine.isNotEmpty) {
+        g.drawString(
+          ackLine,
+          fonts.small,
+          brush: darkBrush,
+          bounds: Rect.fromLTWH(_pad, ey, textW, 12),
+        );
+      }
+      if (hasQr) {
+        _drawVectorQrCode(
+          g: g,
+          data: invoice.signedQrCode.trim(),
+          bounds: Rect.fromLTWH(w - qrSize - _pad, eInvY + 6.0, qrSize, qrSize),
+          blackBrush: blackBrush,
+          whiteBrush: whiteBrush,
+        );
+      }
+      g.drawLine(rulePen, Offset(0, band1Y), Offset(w, band1Y));
+    }
 
     // --- BAND 1: Modern Editorial Seller Header ---
     double hy = band1Y + _pad + 1;
@@ -343,7 +518,7 @@ abstract final class PdfInvoiceBuilder {
       ),
     );
     g.drawString(
-      'ORIGINAL FOR RECIPIENT',
+      copyLabel,
       fonts.label,
       brush: mutedBrush,
       bounds: Rect.fromLTWH(rhX, badgeY + badgeH + 5, rightHeaderW, 10),
@@ -423,6 +598,62 @@ abstract final class PdfInvoiceBuilder {
         );
         mx += cw;
       }
+    }
+
+    double extraMetaY = band2Y + (band2RowH * 2);
+    if (hasTradeRow) {
+      g.drawLine(gridPen, Offset(0, extraMetaY), Offset(w, extraMetaY));
+      final List<(String, String)> tradeCells = <(String, String)>[
+        ('MODE / TERMS OF PAYMENT', _orDash(invoice.paymentTerms)),
+        ('REFERENCE NO. & DATE', _orDash(invoice.referenceNoDate)),
+        ('DISPATCHED THROUGH', _orDash(invoice.dispatchedThrough)),
+        ('DESTINATION', _orDash(invoice.destination)),
+      ];
+      double tx = 0;
+      for (int c = 0; c < tradeCells.length; c++) {
+        final double cw = metaWidths[c];
+        if (c > 0) {
+          g.drawLine(
+            hairPen,
+            Offset(tx, extraMetaY),
+            Offset(tx, extraMetaY + band2CompactRowH),
+          );
+        }
+        g.drawString(
+          tradeCells[c].$1,
+          fonts.label,
+          brush: mutedBrush,
+          bounds: Rect.fromLTWH(tx + _pad, extraMetaY + 3, cw - (_pad * 1.5), 8),
+        );
+        g.drawString(
+          tradeCells[c].$2,
+          fonts.smallBold,
+          brush: blackBrush,
+          bounds: Rect.fromLTWH(
+            tx + _pad,
+            extraMetaY + 11.5,
+            cw - (_pad * 1.5),
+            11,
+          ),
+        );
+        tx += cw;
+      }
+      extraMetaY += band2CompactRowH;
+    }
+    if (hasDeliveryTerms) {
+      g.drawLine(gridPen, Offset(0, extraMetaY), Offset(w, extraMetaY));
+      g.drawString(
+        'TERMS OF DELIVERY: ',
+        fonts.label,
+        brush: mutedBrush,
+        bounds: Rect.fromLTWH(_pad, extraMetaY + 3, 72, 10),
+      );
+      g.drawString(
+        invoice.deliveryTerms.trim(),
+        fonts.smallBold,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(_pad + 68, extraMetaY + 2.5, w - _pad * 2 - 68, 11),
+      );
     }
     g.drawLine(rulePen, Offset(0, band3Y), Offset(w, band3Y));
 
@@ -511,10 +742,21 @@ abstract final class PdfInvoiceBuilder {
     }
     g.drawLine(rulePen, Offset(0, band4Y + headerH), Offset(w, band4Y + headerH));
 
+    // Compute Total Quantity when all line items share a single non-empty unit.
+    final String? uniformUnit = _uniformUnit(items);
+    final Decimal totalQty = uniformUnit == null
+        ? Decimal.zero
+        : items.fold<Decimal>(
+            Decimal.zero,
+            (Decimal sum, InvoiceItemRecord it) =>
+                sum + (Decimal.tryParse(it.qtyDecimal) ?? Decimal.zero),
+          );
+    final double itemsBottomY = uniformUnit == null ? band5Y : band5Y - totalRowH;
+
     double rowY = band4Y + headerH + 7;
     for (int idx = 0; idx < items.length; idx++) {
       final InvoiceItemRecord item = items[idx];
-      if (rowY > band5Y - 24) {
+      if (rowY > itemsBottomY - 24) {
         break;
       }
       final Decimal qtyDec = Decimal.tryParse(item.qtyDecimal) ?? Decimal.zero;
@@ -585,9 +827,39 @@ abstract final class PdfInvoiceBuilder {
         cellX += colWidths[c];
       }
       rowY += maxRowHeight + 9;
-      if (idx < items.length - 1 && rowY < band5Y - 6) {
+      if (idx < items.length - 1 && rowY < itemsBottomY - 6) {
         g.drawLine(gridPen, Offset(0, rowY - 4), Offset(w, rowY - 4));
       }
+    }
+
+    if (uniformUnit != null) {
+      g.drawRectangle(
+        brush: tintBrush,
+        bounds: Rect.fromLTWH(0.5, itemsBottomY + 0.5, w - 1, totalRowH - 0.5),
+      );
+      g.drawLine(gridPen, Offset(0, itemsBottomY), Offset(w, itemsBottomY));
+      final double descLeft = colWidths[0] + colWidths[1] + colWidths[2];
+      final double qtyLeft = descLeft + colWidths[3] + colWidths[4];
+      g.drawString(
+        'Total Qty',
+        fonts.section,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(descLeft + 4, itemsBottomY, colWidths[3] - 8, totalRowH),
+        format: PdfStringFormat(
+          alignment: PdfTextAlignment.right,
+          lineAlignment: PdfVerticalAlignment.middle,
+        ),
+      );
+      g.drawString(
+        '$totalQty $uniformUnit',
+        fonts.bodyBold,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(qtyLeft + 4, itemsBottomY, colWidths[5] - 8, totalRowH),
+        format: PdfStringFormat(
+          alignment: PdfTextAlignment.center,
+          lineAlignment: PdfVerticalAlignment.middle,
+        ),
+      );
     }
 
     g.drawLine(rulePen, Offset(0, band5Y), Offset(w, band5Y));
@@ -598,15 +870,17 @@ abstract final class PdfInvoiceBuilder {
       'BANK DETAILS',
       fonts.section,
       brush: blackBrush,
-      bounds: Rect.fromLTWH(_pad, band5Y + 8, partyInnerW, 11),
+      bounds: Rect.fromLTWH(_pad, band5Y + 7, partyInnerW, 11),
     );
     g.drawLine(
       hairPen,
-      Offset(_pad, band5Y + 19),
-      Offset(halfW - _pad, band5Y + 19),
+      Offset(_pad, band5Y + 18),
+      Offset(halfW - _pad, band5Y + 18),
     );
 
+    final String holderName = _str(seller, 'account_holder_name').trim();
     final List<(String, String)> bankRows = <(String, String)>[
+      ('A/c Holder', holderName.isNotEmpty ? holderName : sellerName),
       ('Bank Name', _str(seller, 'bank_name')),
       ('Branch', _str(seller, 'branch_name')),
       ('Account No.', _str(seller, 'account_no')),
@@ -615,55 +889,72 @@ abstract final class PdfInvoiceBuilder {
       ('PAN No.', sellerPan),
     ];
     for (int i = 0; i < bankRows.length; i++) {
-      final double ry = band5Y + 26 + (i * 15.5);
+      final double ry = band5Y + 23 + (i * 14.5);
       g.drawString(
         bankRows[i].$1,
         fonts.smallBold,
         brush: mutedBrush,
-        bounds: Rect.fromLTWH(_pad, ry, 54, 13),
+        bounds: Rect.fromLTWH(_pad, ry, 54, 12.5),
       );
       g.drawString(
         ': ${_orDash(bankRows[i].$2)}',
         fonts.bodyBold,
         brush: blackBrush,
-        bounds: Rect.fromLTWH(_pad + 54, ry, partyInnerW - 54, 13),
+        bounds: Rect.fromLTWH(_pad + 54, ry, partyInnerW - 54, 12.5),
       );
     }
 
     // Right column: tax & net payable summary.
     final bool isIgst = invoice.taxType == 'IGST';
+    final String stateTaxLabel =
+        IndianStates.isUtWithoutLegislature(invoice.placeOfSupply)
+        ? 'UTGST'
+        : 'SGST';
     final String halfPct = IndianCurrency.formatGstBps(invoice.gstBps ~/ 2);
     final String fullPct = IndianCurrency.formatGstBps(invoice.gstBps);
     final String fwdLabel = invoice.fwdMode == 'PER_UNIT'
         ? 'FWD Charges (@ Rs. ${IndianCurrency.formatPaise(invoice.fwdRatePaise)}/unit)'
         : 'FWD Charges (Flat)';
 
+    final int roundOffPaise = roundOffToRupee
+        ? _computeRoundOffPaise(invoice.netPaise)
+        : 0;
+    final int finalNetPaise = invoice.netPaise + roundOffPaise;
+    final String roundOffText = roundOffPaise == 0
+        ? '0.00'
+        : '${roundOffPaise > 0 ? '+' : '-'}${IndianCurrency.formatPaise(roundOffPaise.abs())}';
+
+    final bool hasMixedRates = items.any(
+      (InvoiceItemRecord it) => it.gstBps != null && it.gstBps != invoice.gstBps,
+    );
     final List<(String, String, bool)> totalRows = <(String, String, bool)>[
       ('Gross Amount', IndianCurrency.formatPaise(invoice.grossPaise), false),
       (fwdLabel, IndianCurrency.formatPaise(invoice.fwdTotalPaise), false),
       ('Freight Charges', IndianCurrency.formatPaise(invoice.frtPaise), false),
       ('Taxable Value', IndianCurrency.formatPaise(invoice.taxablePaise), true),
       (
-        'CGST $halfPct%',
+        hasMixedRates ? 'CGST' : 'CGST $halfPct%',
         isIgst ? '—' : IndianCurrency.formatPaise(invoice.cgstPaise),
         false,
       ),
       (
-        'SGST $halfPct%',
+        hasMixedRates ? stateTaxLabel : '$stateTaxLabel $halfPct%',
         isIgst ? '—' : IndianCurrency.formatPaise(invoice.sgstPaise),
         false,
       ),
       (
-        'IGST $fullPct%',
+        hasMixedRates ? 'IGST' : 'IGST $fullPct%',
         isIgst ? IndianCurrency.formatPaise(invoice.igstPaise) : '—',
         false,
       ),
+      if (roundOffToRupee && roundOffPaise != 0)
+        ('Round Off', roundOffText, false),
     ];
 
-    const double totRowH = 14.0;
+    final double totRowH = totalRows.length > 7 ? 13.0 : 14.0;
     for (int i = 0; i < totalRows.length; i++) {
       final (String label, String val, bool bold) = totalRows[i];
-      final double ry = band5Y + 7 + (i * totRowH);
+      final double ry = band5Y + 6 + (i * totRowH);
       if (bold) {
         g.drawRectangle(
           brush: tintBrush,
@@ -712,7 +1003,7 @@ abstract final class PdfInvoiceBuilder {
       format: PdfStringFormat(lineAlignment: PdfVerticalAlignment.middle),
     );
     g.drawString(
-      IndianCurrency.formatPaise(invoice.netPaise),
+      IndianCurrency.formatPaise(finalNetPaise),
       fonts.badge,
       brush: whiteBrush,
       bounds: Rect.fromLTWH(
@@ -729,20 +1020,61 @@ abstract final class PdfInvoiceBuilder {
 
     g.drawLine(rulePen, Offset(0, band6Y), Offset(w, band6Y));
 
-    // --- BAND 6: Amount in Words ---
-    final String netWords = IndianWords.formatCurrencyWords(invoice.netPaise);
+    // --- BAND 6: Amount in Words, E. & O.E., and Tax Amount in Words ---
+    final String netWords = IndianWords.formatCurrencyWords(finalNetPaise);
+    final int totalTaxPaise =
+        invoice.igstPaise + invoice.cgstPaise + invoice.sgstPaise;
+    final String taxWords = IndianWords.formatCurrencyWords(totalTaxPaise);
     g.drawString(
-      'AMOUNT IN WORDS',
+      'AMOUNT CHARGEABLE (IN WORDS)',
       fonts.label,
       brush: mutedBrush,
-      bounds: Rect.fromLTWH(_pad, band6Y + 4, w - (_pad * 2), 9),
+      bounds: Rect.fromLTWH(_pad, band6Y + 4, w - 80, 9),
+    );
+    g.drawString(
+      'E. & O.E.',
+      fonts.label,
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(w - 68, band6Y + 4, 60, 9),
+      format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
     g.drawString(
       'Rupees : $netWords',
       fonts.bodyBold,
       brush: blackBrush,
-      bounds: Rect.fromLTWH(_pad, band6Y + 13, w - (_pad * 2), 14),
+      bounds: Rect.fromLTWH(_pad, band6Y + 13, w - (_pad * 2), 13.5),
     );
+    g.drawString(
+      'Tax Amount (in words) : $taxWords',
+      fonts.smallBold,
+      brush: darkBrush,
+      bounds: Rect.fromLTWH(_pad, band6Y + 28, w - (_pad * 2), 12),
+    );
+
+    // --- HSN/SAC TAX SUMMARY TABLE ---
+    if (hsnRows.isNotEmpty) {
+      g.drawLine(rulePen, Offset(0, hsnY), Offset(w, hsnY));
+      _drawHsnSummaryTable(
+        g: g,
+        y: hsnY,
+        width: w,
+        headerH: hsnHeaderH,
+        rowH: hsnRowH,
+        totalH: hsnTotalH,
+        rows: hsnRows,
+        invoice: invoice,
+        isIgst: isIgst,
+        stateTaxLabel: stateTaxLabel,
+        halfPct: halfPct,
+        fullPct: fullPct,
+        fonts: fonts,
+        blackBrush: blackBrush,
+        darkBrush: darkBrush,
+        tintBrush: tintBrush,
+        gridPen: gridPen,
+        hairPen: hairPen,
+      );
+    }
 
     g.drawLine(rulePen, Offset(0, band7Y), Offset(w, band7Y));
 
@@ -774,13 +1106,13 @@ abstract final class PdfInvoiceBuilder {
       'Packing    : ${_orDash(invoice.packingNote)}',
       fonts.smallBold,
       brush: darkBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 64, declColW - (_pad * 2), 13),
+      bounds: Rect.fromLTWH(_pad, band7Y + 58, declColW - (_pad * 2), 13),
     );
     g.drawString(
       'Enclosures : ${_orDash(invoice.enclosures)}',
       fonts.smallBold,
       brush: darkBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 78, declColW - (_pad * 2), 13),
+      bounds: Rect.fromLTWH(_pad, band7Y + 72, declColW - (_pad * 2), 13),
     );
 
     final double sigLeft = w - _signatureBoxWidth - _pad;
@@ -833,40 +1165,334 @@ abstract final class PdfInvoiceBuilder {
       bounds: Rect.fromLTWH(2, docH + 4, w * 0.75, 11),
     );
     g.drawString(
-      'Page 1 of 1',
+      'Page $pageNumber of $totalPages',
       fonts.footer,
       brush: mutedBrush,
       bounds: Rect.fromLTWH(w * 0.75, docH + 4, w * 0.25 - 2, 11),
       format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
 
-    final List<int> rawBytes = await document.save();
-    document.dispose();
-
-    return BuiltInvoicePdf(
-      bytes: Uint8List.fromList(rawBytes),
-      signatureBounds: sigBounds,
-      signaturePageIndex: 0,
-    );
+    return sigBounds;
   }
 
-  /// Draws a subtle diagonal tiled Company Name watermark rasterized to a
-  /// transparent high-DPI PNG bitmap so the watermark is **unselectable** and
-  /// **uncopyable** in PDF viewers while breaking visibly on tampering.
-  static Future<void> _drawWatermark(
-    PdfGraphics g, {
-    required String companyName,
-    required Size area,
-  }) async {
-    final Uint8List? pngBytes = await _renderWatermarkPng(
-      companyName: companyName,
-      area: area,
-    );
-    if (pngBytes == null) {
-      return;
+  /// Renders a crisp, resolution-independent vector QR code (ISO/IEC 18004)
+  /// offline inside [bounds] using `package:qr`.
+  static void _drawVectorQrCode({
+    required PdfGraphics g,
+    required String data,
+    required Rect bounds,
+    required PdfBrush blackBrush,
+    required PdfBrush whiteBrush,
+  }) {
+    try {
+      final QrCode qr = QrCode.fromData(
+        data: data,
+        errorCorrectLevel: QrErrorCorrectLevel.L,
+      );
+      final QrImage image = QrImage(qr);
+      final int count = image.moduleCount;
+      // Quiet zone of 2 modules on every side for reliable scanner reads.
+      final int totalModules = count + 4;
+      final double moduleSize = bounds.width / totalModules;
+
+      g.drawRectangle(brush: whiteBrush, bounds: bounds);
+      for (int row = 0; row < count; row++) {
+        for (int col = 0; col < count; col++) {
+          if (image.isDark(row, col)) {
+            g.drawRectangle(
+              brush: blackBrush,
+              bounds: Rect.fromLTWH(
+                bounds.left + ((col + 2) * moduleSize),
+                bounds.top + ((row + 2) * moduleSize),
+                moduleSize + 0.05,
+                moduleSize + 0.05,
+              ),
+            );
+          }
+        }
+      }
+    } catch (_) {
+      // If payload exceeds QR capacity, leave quiet box rather than crashing PDF export.
+      g.drawRectangle(brush: whiteBrush, bounds: bounds);
     }
-    final PdfBitmap bitmap = PdfBitmap(pngBytes);
-    g.drawImage(bitmap, Rect.fromLTWH(1, 1, area.width - 2, area.height - 2));
+  }
+
+  static int _computeRoundOffPaise(int netPaise) {
+    final int rem = netPaise % 100;
+    if (rem == 0) {
+      return 0;
+    }
+    return rem >= 50 ? (100 - rem) : -rem;
+  }
+
+  /// Groups invoice line items by `(HSN/SAC, effective gstBps)` and allocates
+  /// forwarding, freight, and GST using exact integer paise (`BigInt`) so
+  /// mixed-rate invoices (e.g., 12% + 18%) display true per-rate rows whose
+  /// column totals match the invoice header to the exact paisa.
+  static List<_HsnTaxRow> _buildHsnSummary({
+    required List<InvoiceItemRecord> items,
+    required InvoiceRecord invoice,
+  }) {
+    if (items.isEmpty) {
+      return const <_HsnTaxRow>[];
+    }
+    final Map<(String, int), int> baseByKey = <(String, int), int>{};
+    for (final InvoiceItemRecord item in items) {
+      final String hsn = item.hsnCode.trim().isEmpty ? '—' : item.hsnCode.trim();
+      final int rateBps = item.gstBps ?? invoice.gstBps;
+      final (String, int) key = (hsn, rateBps);
+      baseByKey[key] = (baseByKey[key] ?? 0) + item.amountPaise;
+    }
+
+    // Cap at 4 rows (top 3 + "Others") so the summary stays compact on A4.
+    List<MapEntry<(String, int), int>> entries = baseByKey.entries.toList();
+    if (entries.length > 4) {
+      entries.sort(
+        (MapEntry<(String, int), int> a, MapEntry<(String, int), int> b) =>
+            b.value.compareTo(a.value),
+      );
+      final int othersBase = entries
+          .skip(3)
+          .fold<int>(0, (int s, MapEntry<(String, int), int> e) => s + e.value);
+      entries = <MapEntry<(String, int), int>>[
+        ...entries.take(3),
+        MapEntry<(String, int), int>(('Others', invoice.gstBps), othersBase),
+      ];
+    }
+
+    List<int> allocate(int totalTarget, List<int> weights) {
+      final int n = weights.length;
+      final int totalWeight = weights.fold<int>(0, (int s, int v) => s + v);
+      if (n == 1 || totalWeight == 0) {
+        return List<int>.generate(n, (int i) => i == n - 1 ? totalTarget : 0);
+      }
+      final BigInt targetBig = BigInt.from(totalTarget);
+      final BigInt weightBig = BigInt.from(totalWeight);
+      int allocated = 0;
+      return List<int>.generate(n, (int i) {
+        if (i == n - 1) {
+          return totalTarget - allocated;
+        }
+        final int share =
+            ((targetBig * BigInt.from(weights[i])) ~/ weightBig).toInt();
+        allocated += share;
+        return share;
+      });
+    }
+
+    final List<int> baseWeights = entries
+        .map((MapEntry<(String, int), int> e) => e.value)
+        .toList(growable: false);
+    final List<int> taxableShares = allocate(invoice.taxablePaise, baseWeights);
+
+    // Weight tax allocation by `(taxableShare * rowGstBps)` so mixed-rate
+    // invoices allocate exact per-rate taxes matching the header total.
+    final List<int> taxWeights = List<int>.generate(
+      entries.length,
+      (int i) => taxableShares[i] * entries[i].key.$2,
+    );
+    final List<int> cgstShares = allocate(invoice.cgstPaise, taxWeights);
+    final List<int> sgstShares = allocate(invoice.sgstPaise, taxWeights);
+    final List<int> igstShares = allocate(invoice.igstPaise, taxWeights);
+
+    return List<_HsnTaxRow>.generate(entries.length, (int i) {
+      return _HsnTaxRow(
+        hsn: entries[i].key.$1,
+        gstBps: entries[i].key.$2,
+        taxablePaise: taxableShares[i],
+        cgstPaise: cgstShares[i],
+        sgstPaise: sgstShares[i],
+        igstPaise: igstShares[i],
+      );
+    });
+  }
+
+  static void _drawHsnSummaryTable({
+    required PdfGraphics g,
+    required double y,
+    required double width,
+    required double headerH,
+    required double rowH,
+    required double totalH,
+    required List<_HsnTaxRow> rows,
+    required InvoiceRecord invoice,
+    required bool isIgst,
+    required String stateTaxLabel,
+    required String halfPct,
+    required String fullPct,
+    required _InvoiceFonts fonts,
+    required PdfBrush blackBrush,
+    required PdfBrush darkBrush,
+    required PdfBrush tintBrush,
+    required PdfPen gridPen,
+    required PdfPen hairPen,
+  }) {
+    final double tableBottom = y + headerH + (rows.length * rowH) + totalH;
+    g.drawRectangle(
+      brush: tintBrush,
+      bounds: Rect.fromLTWH(0.5, y + 0.5, width - 1, headerH - 0.5),
+    );
+    g.drawRectangle(
+      brush: tintBrush,
+      bounds: Rect.fromLTWH(
+        0.5,
+        tableBottom - totalH + 0.5,
+        width - 1,
+        totalH - 0.5,
+      ),
+    );
+
+    final List<double> cols = isIgst
+        ? <double>[
+            width * 0.24, // HSN/SAC
+            width * 0.22, // Taxable Value
+            width * 0.12, // IGST Rate
+            width * 0.20, // IGST Amount
+            width * 0.22, // Total Tax Amount
+          ]
+        : <double>[
+            width * 0.18, // HSN/SAC
+            width * 0.18, // Taxable Value
+            width * 0.08, // CGST %
+            width * 0.13, // CGST Amt
+            width * 0.08, // SGST/UTGST %
+            width * 0.13, // SGST/UTGST Amt
+            width * 0.22, // Total Tax Amount
+          ];
+
+    final List<String> headers = isIgst
+        ? <String>[
+            'HSN/SAC',
+            'Taxable Value',
+            'IGST %',
+            'IGST Amount',
+            'Total Tax Amount',
+          ]
+        : <String>[
+            'HSN/SAC',
+            'Taxable Value',
+            'CGST\nRate',
+            'CGST\nAmount',
+            '$stateTaxLabel\nRate',
+            '$stateTaxLabel\nAmount',
+            'Total Tax\nAmount',
+          ];
+
+    double cx = 0;
+    for (int c = 0; c < cols.length; c++) {
+      g.drawString(
+        headers[c],
+        fonts.label,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(cx + 3, y + 1, cols[c] - 6, headerH - 2),
+        format: PdfStringFormat(
+          alignment: c == 0 ? PdfTextAlignment.left : PdfTextAlignment.right,
+          lineAlignment: PdfVerticalAlignment.middle,
+        ),
+      );
+      cx += cols[c];
+      if (c < cols.length - 1) {
+        g.drawLine(hairPen, Offset(cx, y), Offset(cx, tableBottom));
+      }
+    }
+    g.drawLine(gridPen, Offset(0, y + headerH), Offset(width, y + headerH));
+
+    for (int r = 0; r < rows.length; r++) {
+      final _HsnTaxRow row = rows[r];
+      final double ry = y + headerH + (r * rowH);
+      final int rowTotalTax = row.cgstPaise + row.sgstPaise + row.igstPaise;
+      final String rowHalfPct = IndianCurrency.formatGstBps(row.gstBps ~/ 2);
+      final String rowFullPct = IndianCurrency.formatGstBps(row.gstBps);
+      final List<String> vals = isIgst
+          ? <String>[
+              row.hsn,
+              IndianCurrency.formatPaise(row.taxablePaise),
+              '$rowFullPct%',
+              IndianCurrency.formatPaise(row.igstPaise),
+              IndianCurrency.formatPaise(rowTotalTax),
+            ]
+          : <String>[
+              row.hsn,
+              IndianCurrency.formatPaise(row.taxablePaise),
+              '$rowHalfPct%',
+              IndianCurrency.formatPaise(row.cgstPaise),
+              '$rowHalfPct%',
+              IndianCurrency.formatPaise(row.sgstPaise),
+              IndianCurrency.formatPaise(rowTotalTax),
+            ];
+      double rx = 0;
+      for (int c = 0; c < cols.length; c++) {
+        g.drawString(
+          vals[c],
+          fonts.small,
+          brush: c == 0 ? blackBrush : darkBrush,
+          bounds: Rect.fromLTWH(rx + 3, ry, cols[c] - 6, rowH),
+          format: PdfStringFormat(
+            alignment: c == 0 ? PdfTextAlignment.left : PdfTextAlignment.right,
+            lineAlignment: PdfVerticalAlignment.middle,
+          ),
+        );
+        rx += cols[c];
+      }
+      if (r < rows.length - 1) {
+        g.drawLine(hairPen, Offset(0, ry + rowH), Offset(width, ry + rowH));
+      }
+    }
+
+    final double ty = tableBottom - totalH;
+    g.drawLine(gridPen, Offset(0, ty), Offset(width, ty));
+    final int sumTax =
+        invoice.cgstPaise + invoice.sgstPaise + invoice.igstPaise;
+    final List<String> totalVals = isIgst
+        ? <String>[
+            'Total',
+            IndianCurrency.formatPaise(invoice.taxablePaise),
+            '',
+            IndianCurrency.formatPaise(invoice.igstPaise),
+            IndianCurrency.formatPaise(sumTax),
+          ]
+        : <String>[
+            'Total',
+            IndianCurrency.formatPaise(invoice.taxablePaise),
+            '',
+            IndianCurrency.formatPaise(invoice.cgstPaise),
+            '',
+            IndianCurrency.formatPaise(invoice.sgstPaise),
+            IndianCurrency.formatPaise(sumTax),
+          ];
+    double tx = 0;
+    for (int c = 0; c < cols.length; c++) {
+      g.drawString(
+        totalVals[c],
+        fonts.smallBold,
+        brush: blackBrush,
+        bounds: Rect.fromLTWH(tx + 3, ty, cols[c] - 6, totalH),
+        format: PdfStringFormat(
+          alignment: c == 0 ? PdfTextAlignment.left : PdfTextAlignment.right,
+          lineAlignment: PdfVerticalAlignment.middle,
+        ),
+      );
+      tx += cols[c];
+    }
+  }
+
+  static String? _uniformUnit(List<InvoiceItemRecord> items) {
+    if (items.isEmpty) {
+      return null;
+    }
+    String? unit;
+    for (final InvoiceItemRecord item in items) {
+      final String u = item.unit.trim().toUpperCase();
+      if (u.isEmpty) {
+        return null;
+      }
+      if (unit == null) {
+        unit = u;
+      } else if (unit != u) {
+        return null;
+      }
+    }
+    return unit;
   }
 
   static Future<Uint8List?> _renderWatermarkPng({

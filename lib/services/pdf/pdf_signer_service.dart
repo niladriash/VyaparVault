@@ -79,6 +79,9 @@ class PdfSignerService {
     required Directory outputDir,
     required String authMode,
     String? timestampServerUrl,
+    bool includeWatermark = true,
+    List<String> copyLabels = PdfInvoiceBuilder.defaultCopyLabels,
+    bool roundOffToRupee = false,
   }) async {
     if (invoice.status == InvoiceStatus.signed) {
       throw StateError('Signed invoice immutable');
@@ -93,6 +96,9 @@ class PdfSignerService {
     final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
       invoice: invoice,
       items: items,
+      includeWatermark: includeWatermark,
+      copyLabels: copyLabels,
+      roundOffToRupee: roundOffToRupee,
     );
 
     final PdfDocument document = PdfDocument(inputBytes: built.bytes);

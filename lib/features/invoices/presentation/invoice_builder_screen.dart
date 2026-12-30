@@ -20,6 +20,9 @@ import '../../../data/repositories/product_repo.dart';
 import '../../../services/pdf/pdf_export_service.dart';
 import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../workspace/application/workspace_providers.dart';
+import '../application/invoice_copies_provider.dart';
+import '../application/invoice_round_off_provider.dart';
+import '../application/invoice_watermark_provider.dart';
 import 'invoice_preview_screen.dart';
 import 'party_details_card.dart';
 
@@ -34,6 +37,7 @@ final class _EditableLine {
     this.qtyText = '1',
     this.unit = 'NOS',
     this.rateText = '0.00',
+    this.gstPctText = '',
   });
 
   String? productId;
@@ -60,6 +64,19 @@ final class _EditableLine {
   String qtyText;
   String unit;
   String rateText;
+  String gstPctText;
+
+  int? get lineGstBps {
+    final String trimmed = gstPctText.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    try {
+      return IndianCurrency.parseRupeesToPaise(trimmed).clamp(0, 10000);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Formats separate PO No. and Purchase Order Date into the DB column value.
   String get combinedOrderNoDate {
@@ -142,6 +159,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   late final TextEditingController _gstPctCtrl;
   late final TextEditingController _packingCtrl;
   late final TextEditingController _enclosuresCtrl;
+  late final TextEditingController _paymentTermsCtrl;
+  late final TextEditingController _referenceCtrl;
+  late final TextEditingController _dispatchedThroughCtrl;
+  late final TextEditingController _destinationCtrl;
+  late final TextEditingController _deliveryTermsCtrl;
+  late final TextEditingController _irnCtrl;
+  late final TextEditingController _ackNoCtrl;
+  late final TextEditingController _ackDateCtrl;
+  late final TextEditingController _signedQrCtrl;
 
   String? _receiverId;
   String? _consigneeId;
@@ -230,6 +256,21 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     _enclosuresCtrl = TextEditingController(
       text: seed?.enclosures ?? widget.company.defaultEnclosures,
     );
+    _paymentTermsCtrl = TextEditingController(text: seed?.paymentTerms ?? '');
+    _referenceCtrl = TextEditingController(text: seed?.referenceNoDate ?? '');
+    _dispatchedThroughCtrl = TextEditingController(
+      text: seed?.dispatchedThrough ?? '',
+    );
+    _destinationCtrl = TextEditingController(text: seed?.destination ?? '');
+    _deliveryTermsCtrl = TextEditingController(text: seed?.deliveryTerms ?? '');
+    _irnCtrl = TextEditingController(text: seed?.irn ?? '');
+    _ackNoCtrl = TextEditingController(text: seed?.ackNo ?? '');
+    _ackDateCtrl = TextEditingController(
+      text: seed == null || seed.ackDate.isEmpty
+          ? ''
+          : DateFormatUtils.displayDdMmYyyy(seed.ackDate),
+    );
+    _signedQrCtrl = TextEditingController(text: seed?.signedQrCode ?? '');
     _receiverId = seed?.receiverId;
     _consigneeId = seed?.consigneeId;
     _placeOfSupply = seed?.placeOfSupply ?? widget.company.stateCode;
@@ -251,6 +292,9 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
               qtyText: item.qtyDecimal,
               unit: item.unit,
               rateText: IndianCurrency.paiseToDecimal(item.ratePaise).toString(),
+              gstPctText: item.gstBps == null
+                  ? ''
+                  : IndianCurrency.formatGstBps(item.gstBps!),
             );
           })
           .toList();
@@ -271,6 +315,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     _gstPctCtrl.dispose();
     _packingCtrl.dispose();
     _enclosuresCtrl.dispose();
+    _paymentTermsCtrl.dispose();
+    _referenceCtrl.dispose();
+    _dispatchedThroughCtrl.dispose();
+    _destinationCtrl.dispose();
+    _deliveryTermsCtrl.dispose();
+    _irnCtrl.dispose();
+    _ackNoCtrl.dispose();
+    _ackDateCtrl.dispose();
+    _signedQrCtrl.dispose();
     super.dispose();
   }
 
@@ -293,6 +346,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                     ? Decimal.zero
                     : l.qtyDecimal,
                 ratePaise: l.ratePaise < 0 ? 0 : l.ratePaise,
+                gstBps: l.lineGstBps,
               ),
             )
             .toList(growable: false),
@@ -391,6 +445,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
             unit: line.unit.trim().toUpperCase(),
             ratePaise: line.ratePaise,
             amountPaise: calc.lineAmountsPaise[i],
+            gstBps: line.lineGstBps,
           ),
         );
       }
@@ -429,6 +484,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
           netPaise: calc.netPaise,
           packingNote: _packingCtrl.text.trim(),
           enclosures: _enclosuresCtrl.text.trim(),
+          paymentTerms: _paymentTermsCtrl.text.trim(),
+          referenceNoDate: _referenceCtrl.text.trim(),
+          dispatchedThrough: _dispatchedThroughCtrl.text.trim(),
+          destination: _destinationCtrl.text.trim(),
+          deliveryTerms: _deliveryTermsCtrl.text.trim(),
+          irn: _irnCtrl.text.trim(),
+          ackNo: _ackNoCtrl.text.trim(),
+          ackDate: _ackDateCtrl.text.trim(),
+          signedQrCode: _signedQrCtrl.text.trim(),
           items: itemInputs,
         );
       } else {
@@ -465,6 +529,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
             netPaise: calc.netPaise,
             packingNote: _packingCtrl.text.trim(),
             enclosures: _enclosuresCtrl.text.trim(),
+            paymentTerms: _paymentTermsCtrl.text.trim(),
+            referenceNoDate: _referenceCtrl.text.trim(),
+            dispatchedThrough: _dispatchedThroughCtrl.text.trim(),
+            destination: _destinationCtrl.text.trim(),
+            deliveryTerms: _deliveryTermsCtrl.text.trim(),
+            irn: _irnCtrl.text.trim(),
+            ackNo: _ackNoCtrl.text.trim(),
+            ackDate: _ackDateCtrl.text.trim(),
+            signedQrCode: _signedQrCtrl.text.trim(),
             status: existing.status,
           ),
           items: itemInputs,
@@ -491,6 +564,9 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
       invoice: existing,
       items: widget.existingItems,
+      includeWatermark: ref.read(invoiceWatermarkProvider),
+      copyLabels: ref.read(invoiceCopyModeProvider).labels,
+      roundOffToRupee: ref.read(invoiceRoundOffProvider),
     );
     if (!mounted) {
       return;
@@ -513,7 +589,13 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
       return;
     }
     final PdfExportResult? exported = await PdfExportService()
-        .downloadInvoicePdf(invoice: existing, items: widget.existingItems);
+        .downloadInvoicePdf(
+          invoice: existing,
+          items: widget.existingItems,
+          includeWatermark: ref.read(invoiceWatermarkProvider),
+          copyLabels: ref.read(invoiceCopyModeProvider).labels,
+          roundOffToRupee: ref.read(invoiceRoundOffProvider),
+        );
     if (exported != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -941,6 +1023,184 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: Text(
+                      'Trade & Dispatch Details (optional)',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    subtitle: Text(
+                      'Payment terms, reference no., transporter, destination, delivery terms (hidden on PDF when blank).',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    children: <Widget>[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextField(
+                              controller: _paymentTermsCtrl,
+                              enabled: !_isReadOnly,
+                              decoration: const InputDecoration(
+                                labelText: 'Mode / Terms of Payment',
+                                hintText: 'e.g., 30 Days Credit / NEFT',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _referenceCtrl,
+                              enabled: !_isReadOnly,
+                              decoration: const InputDecoration(
+                                labelText: 'Reference No. & Date',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextField(
+                              controller: _dispatchedThroughCtrl,
+                              enabled: !_isReadOnly,
+                              decoration: const InputDecoration(
+                                labelText: 'Dispatched Through',
+                                hintText: 'e.g., VRL Logistics / Rail',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: _destinationCtrl,
+                              enabled: !_isReadOnly,
+                              decoration: const InputDecoration(
+                                labelText: 'Destination',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _deliveryTermsCtrl,
+                        enabled: !_isReadOnly,
+                        decoration: const InputDecoration(
+                          labelText: 'Terms of Delivery',
+                          hintText: 'e.g., F.O.R. Destination / Ex-Works',
+                        ),
+                      ),
+                    ],
+                  ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: Text(
+                      'e-Invoice Details (Optional — >₹5 Cr Turnover)',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    subtitle: Text(
+                      'Skip for <₹5 Cr turnover (hidden on PDF when blank). Paste free NIC portal IRN, Ack No., and Signed QR string.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    children: <Widget>[
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _irnCtrl,
+                        enabled: !_isReadOnly,
+                        decoration: const InputDecoration(
+                          labelText: 'IRN (Invoice Reference Number)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: TextField(
+                              controller: _ackNoCtrl,
+                              enabled: !_isReadOnly,
+                              decoration: const InputDecoration(
+                                labelText: 'Ack No.',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DatePickerField(
+                              controller: _ackDateCtrl,
+                              enabled: !_isReadOnly,
+                              labelText: 'Ack Date',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _signedQrCtrl,
+                        enabled: !_isReadOnly,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Signed QR Code String (from NIC Portal)',
+                          hintText: 'Paste SignedQRCode payload to render offline vector QR on invoice...',
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!_isReadOnly) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 24,
+                      runSpacing: 4,
+                      children: <Widget>[
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('builder_watermark_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: ref.watch(invoiceWatermarkProvider),
+                            onChanged: (bool v) => ref
+                                .read(invoiceWatermarkProvider.notifier)
+                                .setEnabled(v),
+                            title: const Text('Company Watermark'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('builder_copies_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value:
+                                ref.watch(invoiceCopyModeProvider) ==
+                                InvoiceCopyMode.triplicate,
+                            onChanged: (bool v) => ref
+                                .read(invoiceCopyModeProvider.notifier)
+                                .setTriplicate(v),
+                            title: const Text('All 3 Copies'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('builder_round_off_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: ref.watch(invoiceRoundOffProvider),
+                            onChanged: (bool v) => ref
+                                .read(invoiceRoundOffProvider.notifier)
+                                .setEnabled(v),
+                            title: const Text('Round-Off to ₹1'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const Divider(height: 28),
                   _summaryRow('Gross Amount', calc.grossPaise, theme),
                   _summaryRow('FWD Total', calc.fwdTotalPaise, theme),
@@ -1056,10 +1316,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                               ..unit = prod.defaultUnit
                               ..rateText = IndianCurrency.paiseToDecimal(
                                 prod.defaultRatePaise,
-                              ).toString();
-                            _gstPctCtrl.text = IndianCurrency.formatGstBps(
-                              prod.defaultGstBps,
-                            );
+                              ).toString()
+                              ..gstPctText = IndianCurrency.formatGstBps(
+                                prod.defaultGstBps,
+                              );
+                            if (index == 0 || _gstPctCtrl.text.trim().isEmpty) {
+                              _gstPctCtrl.text = IndianCurrency.formatGstBps(
+                                prod.defaultGstBps,
+                              );
+                            }
                             if (prod.defaultFwdPaise > 0) {
                               _fwdRateCtrl.text = IndianCurrency.paiseToDecimal(
                                 prod.defaultFwdPaise,
@@ -1189,6 +1454,22 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                         labelText: 'Rate (Rs.)',
                       ),
                       onChanged: (String v) => setState(() => line.rateText = v),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 90,
+                    child: TextFormField(
+                      key: ValueKey<String>('gst_${index}_${line.productId}'),
+                      initialValue: line.gstPctText,
+                      enabled: !_isReadOnly,
+                      decoration: InputDecoration(
+                        labelText: 'GST %',
+                        hintText: _gstPctCtrl.text.trim().isEmpty
+                            ? '18'
+                            : _gstPctCtrl.text.trim(),
+                      ),
+                      onChanged: (String v) =>
+                          setState(() => line.gstPctText = v),
                     ),
                   ),
                 ],

@@ -23,6 +23,9 @@ import '../../../services/pdf/pdf_export_service.dart';
 import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../../services/pdf/pdf_signer_service.dart';
 import '../../workspace/application/workspace_providers.dart';
+import '../application/invoice_copies_provider.dart';
+import '../application/invoice_round_off_provider.dart';
+import '../application/invoice_watermark_provider.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_preview_screen.dart';
 
@@ -429,6 +432,47 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                             () => _statusFilter = InvoiceStatus.signed,
                           ),
                         ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('invoice_watermark_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: ref.watch(invoiceWatermarkProvider),
+                            onChanged: (bool v) => ref
+                                .read(invoiceWatermarkProvider.notifier)
+                                .setEnabled(v),
+                            title: const Text('Company Watermark'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('invoice_copies_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value:
+                                ref.watch(invoiceCopyModeProvider) ==
+                                InvoiceCopyMode.triplicate,
+                            onChanged: (bool v) => ref
+                                .read(invoiceCopyModeProvider.notifier)
+                                .setTriplicate(v),
+                            title: const Text('All 3 Copies'),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('invoice_round_off_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: ref.watch(invoiceRoundOffProvider),
+                            onChanged: (bool v) => ref
+                                .read(invoiceRoundOffProvider.notifier)
+                                .setEnabled(v),
+                            title: const Text('Round-Off to ₹1'),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -730,6 +774,9 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
       invoice: invoice,
       items: items,
+      includeWatermark: ref.read(invoiceWatermarkProvider),
+      copyLabels: ref.read(invoiceCopyModeProvider).labels,
+      roundOffToRupee: ref.read(invoiceRoundOffProvider),
     );
     final Directory tmpDir = await getTemporaryDirectory();
     final String safeStem = Validators.sanitizeInvoiceFilename(invoice.invNo);
@@ -876,7 +923,13 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     }
     final List<InvoiceItemRecord> items = await repo.getItems(invoice.id);
     final PdfExportResult? exported = await PdfExportService()
-        .downloadInvoicePdf(invoice: invoice, items: items);
+        .downloadInvoicePdf(
+          invoice: invoice,
+          items: items,
+          includeWatermark: ref.read(invoiceWatermarkProvider),
+          copyLabels: ref.read(invoiceCopyModeProvider).labels,
+          roundOffToRupee: ref.read(invoiceRoundOffProvider),
+        );
     if (exported != null && context.mounted) {
       _snack(
         context,
@@ -900,6 +953,9 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
       invoice: invoice,
       items: items,
+      includeWatermark: ref.read(invoiceWatermarkProvider),
+      copyLabels: ref.read(invoiceCopyModeProvider).labels,
+      roundOffToRupee: ref.read(invoiceRoundOffProvider),
     );
     if (!context.mounted) {
       return;
@@ -969,6 +1025,9 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       certificate: selected,
       outputDir: signedDir,
       authMode: 'PASSWORD',
+      includeWatermark: ref.read(invoiceWatermarkProvider),
+      copyLabels: ref.read(invoiceCopyModeProvider).labels,
+      roundOffToRupee: ref.read(invoiceRoundOffProvider),
     );
     ref.read(dataRevisionProvider.notifier).bump();
     if (context.mounted) {

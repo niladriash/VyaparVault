@@ -130,6 +130,28 @@ class AppDatabase extends GeneratedDatabase {
         column: 'specs',
         definition: "TEXT NOT NULL DEFAULT ''",
       );
+      for (final String col in const <String>[
+        'payment_terms',
+        'reference_no_date',
+        'dispatched_through',
+        'destination',
+        'delivery_terms',
+        'irn',
+        'ack_no',
+        'ack_date',
+        'signed_qr_code',
+      ]) {
+        await _ensureColumnExists(
+          table: DbTables.invoices,
+          column: col,
+          definition: "TEXT NOT NULL DEFAULT ''",
+        );
+      }
+      await _ensureColumnExists(
+        table: DbTables.invoiceItems,
+        column: 'gst_bps',
+        definition: 'INTEGER',
+      );
       await _ensureDeviceMetaRow();
     },
   );
@@ -192,7 +214,20 @@ class AppDatabase extends GeneratedDatabase {
     // Allowlist table/column identifiers so PRAGMA/ALTER stay safe.
     final bool allowed =
         (table == DbTables.parties && column == 'railway_division') ||
-        (table == DbTables.products && column == 'specs');
+        (table == DbTables.products && column == 'specs') ||
+        (table == DbTables.invoices &&
+            const <String>{
+              'payment_terms',
+              'reference_no_date',
+              'dispatched_through',
+              'destination',
+              'delivery_terms',
+              'irn',
+              'ack_no',
+              'ack_date',
+              'signed_qr_code',
+            }.contains(column)) ||
+        (table == DbTables.invoiceItems && column == 'gst_bps');
     if (!allowed) {
       throw ArgumentError('Unsupported migration column: $table.$column');
     }

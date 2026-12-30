@@ -16,9 +16,11 @@ import '../../settings/presentation/security_settings_screen.dart';
 import '../../settings/presentation/sync_settings_screen.dart';
 import '../../settings/presentation/theme_mode_toggle.dart';
 import '../../settings/presentation/update_prompt_dialog.dart';
+import '../../settings/presentation/user_guide_screen.dart';
 import '../../../services/update/update_service.dart';
 import '../application/workspace_providers.dart';
 import 'home_dashboard_screen.dart';
+import 'quick_tour_dialog.dart';
 
 /// Main unlocked desktop navigation shell with active Company switcher.
 class AppShell extends ConsumerStatefulWidget {
@@ -44,8 +46,20 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _showPendingRecoveryKeyIfAny();
+      await _showPendingQuickTourIfAny();
       await _checkForUpdatesOnce();
     });
+  }
+
+  Future<void> _showPendingQuickTourIfAny() async {
+    if (!mounted) {
+      return;
+    }
+    if (!ref.read(authControllerProvider).pendingQuickTour) {
+      return;
+    }
+    ref.read(authControllerProvider.notifier).clearPendingQuickTour();
+    await QuickTourDialog.show(context);
   }
 
   Future<void> _showPendingRecoveryKeyIfAny() async {
@@ -123,7 +137,12 @@ class _AppShellState extends ConsumerState<AppShell> {
           children: <Widget>[
             Image.asset('assets/icon/app_icon.png', width: 26, height: 26),
             const SizedBox(width: 10),
-            const Text(AppBrand.name),
+            const Flexible(
+              child: Text(
+                AppBrand.name,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         actions: <Widget>[
@@ -152,6 +171,17 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
           const ThemeModeMenuButton(),
+          IconButton(
+            tooltip: 'User Guide & Quick Tour',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const UserGuideScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Security & Appearance',
             icon: const Icon(Icons.settings_outlined),
