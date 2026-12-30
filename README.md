@@ -34,10 +34,14 @@ VyaparVault is a privacy-first, desktop GST Tax Invoice application built with *
   - **Encrypted Backups & Restore:** AES-256-GCM + PBKDF2-HMAC-SHA256 `.gstbak` export and one-click verified restore (saves a safety snapshot before swapping the DB atomically).
   - **Official Company Letterhead (Modern & Professional):** Rich-text editor (bold, italic, underline, headings, lists), `Pick Party` autofill, unselectable watermark, multi-page pagination, unsigned download for manual sign/stamp, or optional eMudhra USB DSC signing.
   - **GSTR-1 Export:** Monthly `B2B` and `HSN` summary `.xlsx` workbook generation.
-- **Zero-Knowledge Multi-Device Cloud Sync (Opt-In)**
-  - Pluggable `CloudSyncProvider` adapters (`WebDAV / Nextcloud`, `S3 / Cloudflare R2`, `Offline Only`).
-  - Client-side HKDF-SHA256 Sync Key derived from the Master DEK + AES-256-GCM envelope encryption for deltas and signed PDF blobs.
+- **Zero-Knowledge Google Sign-In, Recovery & Multi-Device Cloud Sync (Opt-In)**
+  - **Guest (Offline) Mode:** No Google account required — run 100% offline with local encrypted SQLite.
+  - **Google Sign-Up / Link (OAuth 2.0 + PKCE):** Windows RFC 8252 loopback flow storing tokens exclusively in Windows Credential Manager (`flutter_secure_storage`) with least-privilege `drive.appdata` scope (hidden app-private folder only — cannot read personal Drive files).
+  - **Always Encrypted (AES-256-GCM):** Sync deltas, signed PDF blobs, and the wrapped DEK recovery file are encrypted client-side before leaving the device. Neither Google nor the maintainer can view your data.
+  - **Recovery-Key Password Reset:** Links a one-time 24-char CSPRNG Recovery Key (never stored or uploaded) so **"Forgot password? Reset with Google"** verifies account ownership + Recovery Key to restore access to the exact same Master DEK with zero data loss.
+  - **Pluggable Providers:** `GoogleDriveSyncProvider`, `WebDavSyncProvider` (Nextcloud), `S3SyncProvider` (Cloudflare R2 / Backblaze B2), and `LocalNoopSyncProvider` behind `CloudSyncProvider` for seamless future mobile (Android) sync.
   - Strict conflict policy: `SIGNED` invoices are append-only and never overwritten; master records resolve via Last-Write-Wins (`updated_at_utc`) with conflicts logged in the append-only SHA-256 audit chain.
+- **Zero-Knowledge Google Sync:** Optional Google Drive `appDataFolder` sync with `drive.appdata` least-privilege scope, client-side AES-256-GCM encryption, and Recovery-Key password reset. No Google OAuth secrets are committed to source control (injected via `--dart-define` or user-configured in Windows Credential Manager).
 - **Modern Adaptive UI**
   - Material 3 Light, Dark, and System themes (defaults to system preference, persisted in `device_meta.theme_mode`).
   - Zero hardcoded colors in UI widgets; all surfaces consume `ColorScheme` tokens.
@@ -57,7 +61,7 @@ flowchart TD
     Data["Data Layer<br/>(Drift AppDatabase + Triggers + Sync-Ready Repositories)"]
     DB["SQLite3MultipleCiphers<br/>(AES-256-CBC + HMAC-SHA512)"]
     Services["Service Layer<br/>(PdfInvoiceBuilder, PdfExportService, PdfSignerService, Email, WhatsApp, Backup, GSTR-1, SyncEngine)"]
-    Adapters["Platform Adapters<br/>(WindowsDscProvider, WindowsShareProvider, WebDavSyncProvider, S3SyncProvider)"]
+    Adapters["Platform Adapters<br/>(WindowsDscProvider, WindowsShareProvider, GoogleOAuth/Drive, WebDAV, S3)"]
     Native["Windows Native Runner<br/>(dsc_cng_bridge.cpp: CNG/CryptoAPI, DPAPI, CF_HDROP)"]
 
     UI --> State
@@ -109,9 +113,10 @@ lib/
 │   ├── pdf/                      # PdfInvoiceBuilder, PdfExportService, PdfSignerService
 │   ├── dispatch/                 # EmailService, ShareProvider, WindowsShareProvider, WhatsAppService
 │   ├── export/                   # BackupService (.gstbak), GstrExportService (.xlsx)
-│   └── sync/                     # CloudSyncProvider, SyncCrypto, SyncEngine, WebDAV, S3/R2
+│   ├── google/                   # GoogleOAuthClient, WindowsGoogleOAuthService (PKCE loopback)
+│   └── sync/                     # CloudSyncProvider, SyncCrypto, SyncEngine, Google Drive, WebDAV, S3/R2
 └── features/
-    ├── auth/                     # First-run setup, Login, AuthGate, AuthController
+    ├── auth/                     # First-run setup (Guest/Google), Login, Recovery-Key Reset, AuthController
     ├── workspace/                # AppShell (NavigationRail + Company switcher), SmtpSecretStore
     ├── companies/                # Multi-company CRUD + SMTP settings
     ├── parties/                  # Receiver/Consignee CRUD + default receiver link

@@ -216,9 +216,14 @@
           <p>Draft letters with a true WYSIWYG rich-text editor (bold, italic, underline, headings, lists) and choose <strong>Modern</strong> or <strong>Professional</strong> B&amp;W templates. Print to sign &amp; stamp manually or sign with eMudhra USB DSC.</p>
         </article>
         <article class="card">
+          <div class="feat-icon">☁</div>
+          <h3>Encrypted Google Drive Sync &amp; Guest Mode</h3>
+          <p>Stay 100% offline in <strong>Guest Mode</strong>, or link Google (free, <code>drive.appdata</code> only) for zero-knowledge AES-256-GCM sync &amp; Recovery-Key password reset — built to continue work on future mobile apps. Google cannot view your data.</p>
+        </article>
+        <article class="card">
           <div class="feat-icon">⌨</div>
           <h3>Calm, Keyboard-First Desktop UX</h3>
-          <p>Restrained slate light &amp; dark themes built for daily office work, clear <code>Tab</code> focus rings across forms, <code>Ctrl+B / I / U</code> formatting shortcuts, flawless clipboard paste, and confirmation guards on deletes.</p>
+          <p>Restrained slate light &amp; dark themes, <code>Tab</code> focus rings, <code>Ctrl+1–8</code> / <code>Ctrl+L</code> shortcuts, duplicate invoice &amp; product actions, <code>Ctrl+B / I / U</code> formatting, flawless paste, and delete confirmations.</p>
         </article>
       </div>
     </section>
@@ -354,6 +359,7 @@
             <div><dt>SMTP Secrets</dt><dd>Windows Credential Manager only — never in SQLite or backups</dd></div>
             <div><dt>Signed Immutability</dt><dd>Locked at UI, Repository, and SQLite trigger layers</dd></div>
             <div><dt>Audit Trail</dt><dd>Append-only SHA-256 hash-chained event ledger</dd></div>
+            <div><dt>Cloud Sync Privacy</dt><dd>Opt-in Google Drive <code>appDataFolder</code>, WebDAV, or S3 — AES-256-GCM encrypted client-side</dd></div>
             <div><dt>Update Integrity</dt><dd>HTTPS GitHub allowlist + constant-time <code>SHA256SUMS.txt</code> check</dd></div>
           </dl>
         </div>
@@ -407,10 +413,10 @@
           <h3>Linux &amp; Android</h3>
           <p>OS-specific bridges isolated behind clean Dart interfaces (<code>DscProvider</code>, <code>ShareProvider</code>, <code>CloudSyncProvider</code>) for zero-refactor expansion.</p>
         </div>
-        <div class="card roadmap-card">
-          <span class="status draft">OPT-IN</span>
+        <div class="card roadmap-card active">
+          <span class="status signed">ACTIVE</span>
           <h3>Zero-Knowledge E2EE Sync</h3>
-          <p>Client-side HKDF-SHA256 encrypted deltas and signed PDF blobs synced via your own WebDAV / Nextcloud or S3 / Cloudflare R2 bucket.</p>
+          <p>Opt-in Google Drive (<code>appDataFolder</code>), WebDAV / Nextcloud, or S3 / R2 sync with client-side AES-256-GCM encryption and Recovery-Key password reset.</p>
         </div>
       </div>
     </section>
@@ -433,6 +439,10 @@
         <details>
           <summary>Why does Windows SmartScreen warn when running the installer?</summary>
           <p>Because VyaparVault is a free community open-source project without a paid EV code-signing certificate. Click <strong>More info → Run anyway</strong> after verifying the SHA-256 hash against <code>SHA256SUMS.txt</code> from GitHub Releases (built transparently by GitHub Actions).</p>
+        </details>
+        <details>
+          <summary>Can Google read my data if I enable Google Drive Sync?</summary>
+          <p>No. Google Sign-In only grants access to VyaparVault's hidden app-private folder (<code>drive.appdata</code> — it cannot read your personal Drive files). Every delta, PDF, and recovery envelope is encrypted locally with <strong>AES-256-GCM</strong> before upload, and password reset requires your one-time Recovery Key (never sent to Google). You can also stay in <strong>Guest (Offline)</strong> mode with no Google account at all.</p>
         </details>
         <details>
           <summary>Where is my business data stored?</summary>
