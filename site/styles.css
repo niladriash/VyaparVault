@@ -532,6 +532,8 @@ h1 {
   gap: 2.8rem 1.8rem;
   transform: rotate(-28deg);
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
   opacity: 0.055;
   color: #000;
   font-weight: 800;

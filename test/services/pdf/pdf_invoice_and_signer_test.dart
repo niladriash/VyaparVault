@@ -166,6 +166,12 @@ void main() {
     expect(text, contains('24/12/2026 10:30'));
     expect(text, contains('21/10/2023'));
     expect(text, isNot(contains('24.12.2026')));
+    // Watermark must be rasterized (not selectable text glyphs): seller name
+    // appears only in the header and "For ..." signatory line (2 occurrences).
+    expect(
+      RegExp('SAMPLE INDUSTRIES').allMatches(text).length,
+      2,
+    );
   });
 
   test('PdfInvoiceBuilder renders very long receiver and consignee names in full', () async {

@@ -89,7 +89,7 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Niladri Ash (@niladriash)" "\0"
+            VALUE "CompanyName", "VyaparVault" "\0"
             VALUE "FileDescription", "VyaparVault — Offline-First Encrypted GST Billing" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "VyaparVault" "\0"

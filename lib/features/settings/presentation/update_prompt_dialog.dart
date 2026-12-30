@@ -130,7 +130,8 @@ class _UpdatePromptDialogState extends State<UpdatePromptDialog> {
           children: <Widget>[
             Text(
               'A newer version of ${AppBrand.name} is ready '
-              '(current: v${AppBrand.version}).',
+              '(current: v${AppBrand.version}).\n'
+              'All encrypted invoices, masters, and signed PDFs are preserved automatically.',
               style: theme.textTheme.bodyMedium,
             ),
             if (release.releaseNotes.isNotEmpty) ...<Widget>[

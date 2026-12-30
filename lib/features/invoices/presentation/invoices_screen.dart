@@ -434,8 +434,30 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                     const SizedBox(height: 12),
                     Expanded(
                       child: invoices.isEmpty
-                          ? const Center(
-                              child: Text('No invoices match your filters.'),
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  const Text('No invoices match your filters.'),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() {
+                                        _searchQuery = '';
+                                        _selectedFy = null;
+                                        _selectedDivision = null;
+                                        _statusFilter = null;
+                                      });
+                                    },
+                                    icon: const Icon(
+                                      Icons.filter_alt_off_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Clear Filters'),
+                                  ),
+                                ],
+                              ),
                             )
                           : ListView.separated(
                               itemCount: invoices.length,
@@ -564,7 +586,11 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                               color: colors.error,
                                             ),
                                             onPressed: () =>
-                                                _deleteDraft(ref, inv.id),
+                                                _confirmAndDeleteDraft(
+                                                  context,
+                                                  ref,
+                                                  inv,
+                                                ),
                                           ),
                                       ],
                                     ),
@@ -880,11 +906,40 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     }
   }
 
-  Future<void> _deleteDraft(WidgetRef ref, String invoiceId) async {
+  Future<void> _confirmAndDeleteDraft(
+    BuildContext context,
+    WidgetRef ref,
+    InvoiceRecord invoice,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Draft Invoice?'),
+        content: Text(
+          'Draft ${invoice.invNo} will be removed. Signed invoices are never affected.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
     final InvoiceRepo? repo = ref.read(invoiceRepoProvider);
     if (repo != null) {
-      await repo.softDeleteDraft(invoiceId);
+      await repo.softDeleteDraft(invoice.id);
       ref.read(dataRevisionProvider.notifier).bump();
+      if (context.mounted) {
+        _snack(context, 'Draft ${invoice.invNo} deleted.');
+      }
     }
   }
 

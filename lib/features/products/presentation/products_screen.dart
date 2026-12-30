@@ -152,7 +152,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                 Icons.delete_outline,
                                 color: colors.error,
                               ),
-                              onPressed: () => _delete(ref, product.id),
+                              onPressed: () =>
+                                  _confirmAndDelete(context, ref, product),
                             ),
                           ],
                         ),
@@ -168,10 +169,37 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     );
   }
 
-  Future<void> _delete(WidgetRef ref, String productId) async {
+  Future<void> _confirmAndDelete(
+    BuildContext context,
+    WidgetRef ref,
+    ProductRecord product,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Product?'),
+        content: Text(
+          'Remove "${product.displayName}" from the catalog? '
+          'Existing invoices are unaffected.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
     final ProductRepo? repo = ref.read(productRepoProvider);
     if (repo != null) {
-      await repo.softDelete(productId);
+      await repo.softDelete(product.id);
       ref.read(dataRevisionProvider.notifier).bump();
     }
   }

@@ -13,6 +13,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Enforce single-instance mutex so Inno Setup upgrades can safely close the
+  // running process and two windows never contend on the SQLite WAL database.
+  HANDLE single_instance_mutex =
+      ::CreateMutexW(nullptr, FALSE, L"VyaparVaultSingleInstanceMutex");
+  if (single_instance_mutex != nullptr &&
+      ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    ::CloseHandle(single_instance_mutex);
+    ::MessageBoxW(nullptr, L"VyaparVault is already running.", L"VyaparVault",
+                  MB_OK | MB_ICONINFORMATION);
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -39,5 +51,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   ::CoUninitialize();
+  if (single_instance_mutex != nullptr) {
+    ::CloseHandle(single_instance_mutex);
+  }
   return EXIT_SUCCESS;
 }

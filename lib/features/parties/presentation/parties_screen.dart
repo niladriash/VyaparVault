@@ -194,7 +194,8 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                                 Icons.delete_outline,
                                 color: colors.error,
                               ),
-                              onPressed: () => _delete(ref, party.id),
+                              onPressed: () =>
+                                  _confirmAndDelete(context, ref, party),
                             ),
                           ],
                         ),
@@ -210,10 +211,37 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
     );
   }
 
-  Future<void> _delete(WidgetRef ref, String partyId) async {
+  Future<void> _confirmAndDelete(
+    BuildContext context,
+    WidgetRef ref,
+    PartyRecord party,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Delete Party?'),
+        content: Text(
+          'Remove "${party.name}" from the party master? '
+          'Existing invoices keep their frozen snapshot.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
     final PartyRepo? repo = ref.read(partyRepoProvider);
     if (repo != null) {
-      await repo.softDelete(partyId);
+      await repo.softDelete(party.id);
       ref.read(dataRevisionProvider.notifier).bump();
     }
   }

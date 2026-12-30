@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
+import 'dart:ui' as ui;
 
 import 'package:decimal/decimal.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -41,7 +43,6 @@ final class _InvoiceFonts {
     required this.body,
     required this.small,
     required this.smallBold,
-    required this.watermark,
     required this.footer,
   });
 
@@ -53,7 +54,6 @@ final class _InvoiceFonts {
   final PdfFont body;
   final PdfFont small;
   final PdfFont smallBold;
-  final PdfFont watermark;
   final PdfFont footer;
 
   /// Loads Windows system **Calibri (Body)** when present, falling back to
@@ -75,7 +75,6 @@ final class _InvoiceFonts {
           body: PdfTrueTypeFont(regularBytes, 8.1),
           small: PdfTrueTypeFont(regularBytes, 7.2),
           smallBold: PdfTrueTypeFont(boldBytes, 7.2, style: PdfFontStyle.bold),
-          watermark: PdfTrueTypeFont(boldBytes, 15, style: PdfFontStyle.bold),
           footer: PdfTrueTypeFont(regularBytes, 6.8),
         );
       } catch (_) {
@@ -115,11 +114,6 @@ final class _InvoiceFonts {
         6.6,
         style: PdfFontStyle.bold,
       ),
-      watermark: PdfStandardFont(
-        PdfFontFamily.helvetica,
-        14,
-        style: PdfFontStyle.bold,
-      ),
       footer: PdfStandardFont(PdfFontFamily.helvetica, 6.3),
     );
   }
@@ -139,6 +133,8 @@ abstract final class PdfInvoiceBuilder {
   static const double _footerStripH = 16.0;
   static const double _signatureBoxWidth = 170.0;
   static const double _signatureBoxHeight = 55.0;
+  static const String _watermarkFontFamily = 'VvWatermarkFont';
+  static bool _watermarkFontLoaded = false;
 
   // Strict monochrome black & white print palette.
   static final PdfColor _black = PdfColor(10, 10, 10);
@@ -276,12 +272,12 @@ abstract final class PdfInvoiceBuilder {
       bounds: Rect.fromLTWH(0.5, band6Y + 0.5, w - 1, band6H - 1),
     );
 
-    // 2. Tamper-evident diagonal repeating Company Name watermark.
-    _drawWatermark(
+    // 2. Tamper-evident diagonal repeating Company Name watermark (rasterized
+    // as a transparent high-DPI PNG bitmap so it cannot be selected/copied).
+    await _drawWatermark(
       g,
       companyName: sellerName.isEmpty ? 'ORIGINAL TAX INVOICE' : sellerName,
       area: Size(w, docH),
-      font: fonts.watermark,
     );
 
     // 3. Outer frame and top accent strip (strict monochrome black).
@@ -854,46 +850,113 @@ abstract final class PdfInvoiceBuilder {
     );
   }
 
-  /// Draws a subtle diagonal tiled Company Name watermark across the printable
-  /// invoice body so photocopying, blanking, or altering content is evident.
-  static void _drawWatermark(
+  /// Draws a subtle diagonal tiled Company Name watermark rasterized to a
+  /// transparent high-DPI PNG bitmap so the watermark is **unselectable** and
+  /// **uncopyable** in PDF viewers while breaking visibly on tampering.
+  static Future<void> _drawWatermark(
     PdfGraphics g, {
     required String companyName,
     required Size area,
-    required PdfFont font,
-  }) {
+  }) async {
+    final Uint8List? pngBytes = await _renderWatermarkPng(
+      companyName: companyName,
+      area: area,
+    );
+    if (pngBytes == null) {
+      return;
+    }
+    final PdfBitmap bitmap = PdfBitmap(pngBytes);
+    g.drawImage(bitmap, Rect.fromLTWH(1, 1, area.width - 2, area.height - 2));
+  }
+
+  static Future<Uint8List?> _renderWatermarkPng({
+    required String companyName,
+    required Size area,
+  }) async {
     final String label = companyName.length > 34
         ? companyName.substring(0, 34)
         : companyName;
-    final Size textSize = font.measureString(label);
-    final double stepX = (textSize.width + 64).clamp(165.0, 280.0);
-    const double stepY = 112.0;
+    const double scale = 2.0; // Crisp print quality (~144–200+ DPI bitmap)
+    final int pxW = (area.width * scale).ceil();
+    final int pxH = (area.height * scale).ceil();
 
-    g.save();
-    g.setClip(bounds: Rect.fromLTWH(1, 1, area.width - 2, area.height - 2));
-    g.setTransparency(0.055);
-    final PdfBrush wmBrush = PdfSolidBrush(_black);
-
-    // Rotate around page center so diagonal stripes cover corners evenly.
-    g.translateTransform(area.width / 2, area.height / 2);
-    g.rotateTransform(-32);
-
-    final double spanX = area.width * 1.15;
-    final double spanY = area.height * 1.15;
-    int row = 0;
-    for (double y = -spanY; y <= spanY; y += stepY) {
-      final double offsetX = row.isOdd ? stepX / 2 : 0;
-      for (double x = -spanX + offsetX; x <= spanX; x += stepX) {
-        g.drawString(
-          label,
-          font,
-          brush: wmBrush,
-          bounds: Rect.fromLTWH(x, y, textSize.width + 20, textSize.height + 6),
-        );
+    try {
+      String fontFamily = 'Calibri';
+      if (!_watermarkFontLoaded) {
+        final File boldFile = File(r'C:\Windows\Fonts\calibrib.ttf');
+        if (boldFile.existsSync()) {
+          final Uint8List fontBytes = await boldFile.readAsBytes();
+          await ui.loadFontFromList(
+            fontBytes,
+            fontFamily: _watermarkFontFamily,
+          );
+          _watermarkFontLoaded = true;
+        }
       }
-      row++;
+      if (_watermarkFontLoaded) {
+        fontFamily = _watermarkFontFamily;
+      }
+
+      final ui.PictureRecorder recorder = ui.PictureRecorder();
+      final ui.Canvas canvas = ui.Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, pxW.toDouble(), pxH.toDouble()),
+      );
+      canvas.scale(scale, scale);
+
+      final ui.ParagraphBuilder builder =
+          ui.ParagraphBuilder(
+              ui.ParagraphStyle(
+                fontFamily: fontFamily,
+                fontSize: 15,
+                fontWeight: ui.FontWeight.bold,
+              ),
+            )
+            ..pushStyle(
+              ui.TextStyle(
+                color: const ui.Color(0x0E000000), // ~5.5% black alpha
+                fontFamily: fontFamily,
+                fontSize: 15,
+                fontWeight: ui.FontWeight.bold,
+              ),
+            )
+            ..addText(label);
+      final ui.Paragraph paragraph = builder.build()
+        ..layout(const ui.ParagraphConstraints(width: 420));
+
+      final double textW = paragraph.maxIntrinsicWidth.clamp(100.0, 400.0);
+      final double textH = paragraph.height;
+      final double stepX = (textW + 64).clamp(165.0, 290.0);
+      const double stepY = 112.0;
+
+      canvas
+        ..clipRect(Rect.fromLTWH(0, 0, area.width, area.height))
+        ..translate(area.width / 2, area.height / 2)
+        ..rotate(-32 * math.pi / 180);
+
+      final double spanX = area.width * 1.15;
+      final double spanY = area.height * 1.15;
+      int row = 0;
+      for (double y = -spanY; y <= spanY; y += stepY) {
+        final double offsetX = row.isOdd ? stepX / 2 : 0;
+        for (double x = -spanX + offsetX; x <= spanX; x += stepX) {
+          canvas.drawParagraph(paragraph, Offset(x, y - (textH / 2)));
+        }
+        row++;
+      }
+
+      final ui.Picture picture = recorder.endRecording();
+      final ui.Image image = await picture.toImage(pxW, pxH);
+      final ByteData? data = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      image.dispose();
+      picture.dispose();
+      return data?.buffer.asUint8List();
+    } catch (_) {
+      // Never fail invoice generation if offscreen rasterization is unavailable.
+      return null;
     }
-    g.restore();
   }
 
   static double _measureHeight(String text, PdfFont font, double width) {

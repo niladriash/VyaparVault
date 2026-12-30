@@ -6,7 +6,7 @@
 
 #define MyAppName "VyaparVault"
 #ifndef MyAppVersion
-#define MyAppVersion "1.3.1"
+#define MyAppVersion "1.3.2"
 #endif
 #define MyAppPublisher "Niladri Ash (@niladriash)"
 #define MyAppExeName "gst_billing_suite.exe"
@@ -19,6 +19,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
+UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -32,6 +33,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+CloseApplicationsFilter=*.exe,*.dll
 AppMutex=VyaparVaultSingleInstanceMutex
 
 [Languages]

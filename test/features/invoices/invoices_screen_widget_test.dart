@@ -154,8 +154,11 @@ void main() {
     expect(find.byTooltip('Delete draft'), findsOneWidget);
     expect(find.byTooltip('View invoice'), findsOneWidget);
 
-    // Deleting draft removes only the DRAFT row; SIGNED stays immutable.
+    // Deleting draft opens confirmation dialog; SIGNED stays immutable.
     await tester.tap(find.byTooltip('Delete draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Draft Invoice?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text(draft.invNo), findsNothing);
     expect(find.text(signed.invNo), findsOneWidget);

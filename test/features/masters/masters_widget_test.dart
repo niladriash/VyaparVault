@@ -325,8 +325,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Rate: Rs. 95.50 / NOS'), findsOneWidget);
 
-    // Delete product.
+    // Delete product (confirm dialog).
     await tester.tap(find.byTooltip('Delete product'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Product?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text('No matching products.'), findsOneWidget);
   });
@@ -433,6 +436,9 @@ void main() {
     expect(find.text('Renamed Consignee'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Delete party'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Party?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text('No matching parties.'), findsOneWidget);
   });

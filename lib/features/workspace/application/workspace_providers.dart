@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../core/security/session_guard.dart';
 import '../../../core/theme/theme_mode_provider.dart';
 import '../../../data/db/app_database.dart';
+import '../../../data/db/data_directory_migrator.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/models/party_record.dart';
@@ -43,7 +44,11 @@ final FutureProvider<AppDatabase?> appDatabaseProvider =
         return null;
       }
       final Directory dir = await getApplicationSupportDirectory();
-      final File dbFile = File(p.join(dir.path, 'gst_billing.db'));
+      await DataDirectoryMigrator.migrateLegacyIfNeeded(canonicalDir: dir);
+      final File dbFile = File(
+        p.join(dir.path, DataDirectoryMigrator.dbFileName),
+      );
+      await DataDirectoryMigrator.backupBeforeUpgradeIfNeeded(dbFile: dbFile);
       final AppDatabase db = AppDatabase.encrypted(
         file: dbFile,
         masterDek: dek,
