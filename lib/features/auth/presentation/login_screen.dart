@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_brand.dart';
+import '../../../services/google/google_oauth_service.dart';
 import '../../settings/presentation/theme_mode_toggle.dart';
 import '../application/auth_controller.dart';
+import 'google_account_dialog.dart';
 
 /// Mode A password unlock screen.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -26,6 +28,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit() async {
     await ref.read(authControllerProvider.notifier).login(_passwordCtrl.text);
+  }
+
+  Future<void> _forgotPasswordWithGoogle() async {
+    final bool configured = await ensureGoogleClientConfigured(context, ref);
+    if (!configured || !mounted) {
+      return;
+    }
+    try {
+      final GoogleAccountSession session = await ref
+          .read(authControllerProvider.notifier)
+          .verifyGoogleIdentityForUnlock();
+      if (!mounted) {
+        return;
+      }
+      await showGooglePasswordResetDialog(
+        context,
+        ref,
+        verifiedSession: session,
+      );
+    } on GoogleAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   @override
@@ -65,7 +93,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Enter your password to decrypt your local billing data.',
+                    state.hasGoogleAccount
+                        ? 'Linked Google: ${state.googleEmail}\nEnter your Master Password to unlock.'
+                        : 'Offline Guest Mode — enter your password to decrypt your local billing data.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -74,19 +104,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 20),
                   TextField(
                     controller: _passwordCtrl,
+                    autofocus: true,
                     obscureText: _obscure,
                     enabled: !state.isBusy,
                     onSubmitted: (_) => _submit(),
                     decoration: InputDecoration(
                       labelText: 'Password',
-                      suffixIcon: IconButton(
-                        tooltip: _obscure ? 'Show password' : 'Hide password',
-                        icon: Icon(
-                          _obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+                      suffixIcon: ExcludeFocus(
+                        child: IconButton(
+                          tooltip: _obscure ? 'Show password' : 'Hide password',
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
                         ),
-                        onPressed: () => setState(() => _obscure = !_obscure),
                       ),
                     ),
                   ),
@@ -110,6 +143,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           )
                         : const Text('Unlock'),
                   ),
+                  if (state.hasGoogleAccount) ...<Widget>[
+                    const SizedBox(height: 10),
+                    TextButton.icon(
+                      onPressed: state.isBusy
+                          ? null
+                          : _forgotPasswordWithGoogle,
+                      icon: const Icon(Icons.lock_reset_outlined, size: 18),
+                      label: const Text('Forgot password? Reset with Google'),
+                    ),
+                  ],
                 ],
               ),
             ),

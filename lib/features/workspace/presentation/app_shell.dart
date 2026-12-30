@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_brand.dart';
 import '../../../data/models/company_record.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/presentation/google_account_dialog.dart';
 import '../../companies/presentation/companies_screen.dart';
 import '../../invoices/presentation/invoices_screen.dart';
 import '../../letters/presentation/letters_screen.dart';
@@ -23,25 +25,53 @@ class AppShell extends ConsumerStatefulWidget {
   /// Creates an [AppShell].
   const AppShell({super.key});
 
+  /// Resets the once-per-session startup update guard (used in tests).
+  @visibleForTesting
+  static void resetStartupUpdateGuard() {
+    _AppShellState._startupUpdateChecked = false;
+  }
+
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  static bool _startupUpdateChecked = false;
   int _selectedIndex = 0;
-  bool _updateChecked = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdatesOnce());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _showPendingRecoveryKeyIfAny();
+      await _checkForUpdatesOnce();
+    });
+  }
+
+  Future<void> _showPendingRecoveryKeyIfAny() async {
+    if (!mounted) {
+      return;
+    }
+    final AuthUiState auth = ref.read(authControllerProvider);
+    final String? key = auth.pendingRecoveryKey;
+    if (key == null || key.isEmpty) {
+      return;
+    }
+    await showRecoveryKeyOnceDialog(
+      context,
+      recoveryKey: key,
+      googleEmail: auth.googleEmail ?? 'Google',
+    );
+    if (mounted) {
+      ref.read(authControllerProvider.notifier).clearPendingRecoveryKey();
+    }
   }
 
   Future<void> _checkForUpdatesOnce() async {
-    if (_updateChecked || !mounted) {
+    if (_startupUpdateChecked || !mounted) {
       return;
     }
-    _updateChecked = true;
+    _startupUpdateChecked = true;
     final UpdateService service = ref.read(updateServiceProvider);
     try {
       final ReleaseInfo? release = await service.checkForUpdate();
@@ -63,7 +93,30 @@ class _AppShellState extends ConsumerState<AppShell> {
         ref.watch(companiesProvider).value ?? const <CompanyRecord>[];
     final CompanyRecord? activeCompany = ref.watch(activeCompanyProvider);
 
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
+            setState(() => _selectedIndex = 0),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
+            setState(() => _selectedIndex = 1),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
+            setState(() => _selectedIndex = 2),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
+            setState(() => _selectedIndex = 3),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () =>
+            setState(() => _selectedIndex = 4),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () =>
+            setState(() => _selectedIndex = 5),
+        const SingleActivator(LogicalKeyboardKey.digit7, control: true): () =>
+            setState(() => _selectedIndex = 6),
+        const SingleActivator(LogicalKeyboardKey.digit8, control: true): () =>
+            setState(() => _selectedIndex = 7),
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
+            ref.read(authControllerProvider.notifier).lock(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
       appBar: AppBar(
         title: Row(
           mainAxisSize: MainAxisSize.min,
@@ -111,7 +164,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             },
           ),
           IconButton(
-            tooltip: 'Lock workspace',
+            tooltip: 'Lock workspace (Ctrl+L)',
             icon: const Icon(Icons.lock_outline),
             onPressed: () => ref.read(authControllerProvider.notifier).lock(),
           ),
@@ -119,71 +172,77 @@ class _AppShellState extends ConsumerState<AppShell> {
       ),
       body: Row(
         children: <Widget>[
-          NavigationRail(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: (int index) =>
-                setState(() => _selectedIndex = index),
-            labelType: NavigationRailLabelType.all,
-            destinations: const <NavigationRailDestination>[
-              NavigationRailDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: Text('Home'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.receipt_long_outlined),
-                selectedIcon: Icon(Icons.receipt_long),
-                label: Text('Invoices'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.business_outlined),
-                selectedIcon: Icon(Icons.business),
-                label: Text('Companies'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: Text('Parties'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.inventory_2_outlined),
-                selectedIcon: Icon(Icons.inventory_2),
-                label: Text('Products'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.mail_outline),
-                selectedIcon: Icon(Icons.mail),
-                label: Text('Letters'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.backup_outlined),
-                selectedIcon: Icon(Icons.backup),
-                label: Text('Backup'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.cloud_sync_outlined),
-                selectedIcon: Icon(Icons.cloud_sync),
-                label: Text('Sync'),
-              ),
-            ],
+          FocusTraversalGroup(
+            child: NavigationRail(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (int index) =>
+                  setState(() => _selectedIndex = index),
+              labelType: NavigationRailLabelType.all,
+              destinations: const <NavigationRailDestination>[
+                NavigationRailDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: Text('Home'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
+                  label: Text('Invoices'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.business_outlined),
+                  selectedIcon: Icon(Icons.business),
+                  label: Text('Companies'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people),
+                  label: Text('Parties'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.inventory_2_outlined),
+                  selectedIcon: Icon(Icons.inventory_2),
+                  label: Text('Products'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.mail_outline),
+                  selectedIcon: Icon(Icons.mail),
+                  label: Text('Letters'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.backup_outlined),
+                  selectedIcon: Icon(Icons.backup),
+                  label: Text('Backup'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.cloud_sync_outlined),
+                  selectedIcon: Icon(Icons.cloud_sync),
+                  label: Text('Sync'),
+                ),
+              ],
+            ),
           ),
           const VerticalDivider(width: 1),
           Expanded(
-            child: switch (_selectedIndex) {
-              0 => HomeDashboardScreen(
-                onNavigate: (int idx) => setState(() => _selectedIndex = idx),
-              ),
-              1 => const InvoicesScreen(),
-              2 => const CompaniesScreen(),
-              3 => const PartiesScreen(),
-              4 => const ProductsScreen(),
-              5 => const LettersScreen(),
-              6 => const BackupExportScreen(),
-              7 => const SyncSettingsScreen(),
-              _ => const SizedBox.shrink(),
-            },
+            child: FocusTraversalGroup(
+              child: switch (_selectedIndex) {
+                0 => HomeDashboardScreen(
+                  onNavigate: (int idx) => setState(() => _selectedIndex = idx),
+                ),
+                1 => const InvoicesScreen(),
+                2 => const CompaniesScreen(),
+                3 => const PartiesScreen(),
+                4 => const ProductsScreen(),
+                5 => const LettersScreen(),
+                6 => const BackupExportScreen(),
+                7 => const SyncSettingsScreen(),
+                _ => const SizedBox.shrink(),
+              },
+            ),
           ),
         ],
+      ),
+      ),
       ),
     );
   }

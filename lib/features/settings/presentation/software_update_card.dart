@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/constants/app_brand.dart';
 import '../../../services/update/update_service.dart';
+import 'changelog_view.dart';
 
 /// Card allowing users to check GitHub Releases for newer versions, download
 /// the Windows installer with SHA-256 verification, and launch the upgrade.
@@ -112,8 +113,12 @@ class _SoftwareUpdateCardState extends State<SoftwareUpdateCard> {
       }
       setState(() {
         _statusMessage =
-            'Installer launched for ${release.tagName}. Follow setup prompts.';
+            'Installer launched for ${release.tagName}. Closing app to complete upgrade...';
       });
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (Platform.isWindows) {
+        exit(0);
+      }
     } on UpdateSecurityException catch (e) {
       if (!mounted) {
         return;
@@ -219,14 +224,10 @@ class _SoftwareUpdateCardState extends State<SoftwareUpdateCard> {
                         style: theme.textTheme.titleSmall,
                       ),
                       if (release.releaseNotes.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 6),
-                        Text(
-                          release.releaseNotes.length > 400
-                              ? '${release.releaseNotes.substring(0, 400)}...'
-                              : release.releaseNotes,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
+                        const SizedBox(height: 8),
+                        ChangelogView(
+                          markdown: release.releaseNotes,
+                          maxHeight: 280,
                         ),
                       ],
                       const SizedBox(height: 12),

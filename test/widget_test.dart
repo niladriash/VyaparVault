@@ -36,7 +36,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Create Master Password'), findsOneWidget);
+    expect(find.text('Welcome to VyaparVault'), findsOneWidget);
+    expect(find.text('Guest (Offline)'), findsOneWidget);
+    expect(find.text('Google (Encrypted)'), findsOneWidget);
     final MaterialApp app = tester.widget<MaterialApp>(
       find.byType(MaterialApp),
     );
@@ -48,7 +50,7 @@ void main() {
     final Finder fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'StrongPass#2026');
     await tester.enterText(fields.at(1), 'StrongPass#2026');
-    await tester.tap(find.text('Set Password & Continue'));
+    await tester.tap(find.text('Continue as Guest (Offline)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome to VyaparVault'), findsOneWidget);

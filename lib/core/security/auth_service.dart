@@ -1,9 +1,27 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'auth_config_store.dart';
 import 'auth_method.dart';
 import 'crypto_service.dart';
+
+/// Encrypted Master DEK recovery payload uploaded to Google Drive `appDataFolder`.
+///
+/// Contains **zero** plaintext secrets — only the PBKDF2 salt, iteration count,
+/// Google account subject hash binding, and AES-256-GCM wrapped Master DEK.
+final class RecoveryEnvelopeResult {
+  const RecoveryEnvelopeResult({
+    required this.recoveryKey,
+    required this.encryptedEnvelopeJson,
+  });
+
+  /// Human-readable one-time recovery key (display once, never persist).
+  final String recoveryKey;
+
+  /// Ciphertext JSON safe to upload to Google Drive `appDataFolder`.
+  final String encryptedEnvelopeJson;
+}
 
 /// Optional audit hook invoked for authentication events (never receives secrets).
 typedef AuthAuditCallback = Future<void> Function(
@@ -212,6 +230,209 @@ class AuthService implements AuthMethod {
       CryptoService.zeroBytes(current.masterDek);
       CryptoService.zeroBytes(newKek);
       CryptoService.zeroBytes(newSalt);
+    }
+  }
+
+  /// Generates a high-entropy formatted Recovery Key (`XXXX-XXXX-...`).
+  static String generateRecoveryKey([Random? random]) {
+    const String alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final Random rng = random ?? Random.secure();
+    final List<String> groups = List<String>.generate(
+      6,
+      (_) => List<String>.generate(
+        4,
+        (_) => alphabet[rng.nextInt(alphabet.length)],
+      ).join(),
+    );
+    return groups.join('-');
+  }
+
+  /// Normalizes user-entered Recovery Keys (ignores spaces, dashes, casing).
+  static String normalizeRecoveryKey(String input) =>
+      input.toUpperCase().replaceAll(RegExp(r'[\s-]+'), '');
+
+  /// Links a verified Google account to this vault and wraps [masterDek] under
+  /// a fresh zero-knowledge Recovery Key.
+  ///
+  /// The returned [RecoveryEnvelopeResult.recoveryKey] MUST be shown to the
+  /// user once and is NEVER stored anywhere.
+  Future<RecoveryEnvelopeResult> enrollGoogleRecovery({
+    required String googleSub,
+    required String googleEmail,
+    required Uint8List masterDek,
+    String? existingRecoveryKey,
+  }) async {
+    final AuthConfigData? config = await _store.read();
+    if (config == null) {
+      throw StateError('Auth configuration not initialized.');
+    }
+    if (googleSub.trim().isEmpty || googleEmail.trim().isEmpty) {
+      throw ArgumentError('Verified Google account metadata is required.');
+    }
+    final String recoveryKey = existingRecoveryKey ?? generateRecoveryKey();
+    final String normalized = normalizeRecoveryKey(recoveryKey);
+    final Uint8List recSalt = _crypto.generateSalt();
+    final Uint8List recKek = await _crypto.deriveKek(
+      password: normalized,
+      salt: recSalt,
+    );
+    try {
+      final String wrappedDek = await _crypto.wrapDek(
+        dek: masterDek,
+        kek: recKek,
+      );
+      final String saltB64 = base64Encode(recSalt);
+      final Map<String, Object?> remotePayload = <String, Object?>{
+        'version': 1,
+        'google_sub': googleSub.trim(),
+        'salt_b64': saltB64,
+        'kdf_iterations': _crypto.pbkdf2Iterations,
+        'wrapped_dek': wrappedDek,
+      };
+      await _store.write(
+        config.copyWith(
+          googleSub: googleSub.trim(),
+          googleEmail: googleEmail.trim(),
+          recoverySaltB64: saltB64,
+          recoveryWrappedDek: wrappedDek,
+          recoveryKdfIterations: _crypto.pbkdf2Iterations,
+          isGuestMode: false,
+        ),
+      );
+      await _audit('GOOGLE_ACCOUNT_LINKED', <String, Object?>{
+        'recovery_configured': true,
+      });
+      return RecoveryEnvelopeResult(
+        recoveryKey: recoveryKey,
+        encryptedEnvelopeJson: jsonEncode(remotePayload),
+      );
+    } finally {
+      CryptoService.zeroBytes(recKek);
+      CryptoService.zeroBytes(recSalt);
+    }
+  }
+
+  /// Disconnects the linked Google account while preserving local offline
+  /// password login (switches back to Guest/Offline mode).
+  Future<void> unlinkGoogleAccount() async {
+    final AuthConfigData? config = await _store.read();
+    if (config == null) {
+      return;
+    }
+    await _store.write(
+      config.copyWith(clearGoogleAccount: true, isGuestMode: true),
+    );
+    await _audit('GOOGLE_ACCOUNT_UNLINKED', const <String, Object?>{});
+  }
+
+  /// Resets a forgotten Master Password after verifying the user's Google
+  /// identity (`verifiedGoogleSub`) AND unwrapping the Master DEK with their
+  /// zero-knowledge Recovery Key.
+  Future<AuthOutcome> resetPasswordWithGoogleRecovery({
+    required String verifiedGoogleSub,
+    required String recoveryKey,
+    required String newPassword,
+    String? remoteEnvelopeJson,
+  }) async {
+    final String? policyError = validatePasswordPolicy(newPassword);
+    if (policyError != null) {
+      return AuthFailed(message: policyError);
+    }
+    final AuthConfigData? config = await _store.read();
+    if (config == null) {
+      return const AuthFailed(message: 'Vault is not initialized on this device.');
+    }
+    if (!config.hasGoogleAccount ||
+        !CryptoService.constantTimeEquals(
+          verifiedGoogleSub.trim(),
+          config.googleSub!,
+        )) {
+      await _audit('PASSWORD_RESET_REJECTED', <String, Object?>{
+        'reason': 'google_sub_mismatch',
+      });
+      return const AuthFailed(
+        message: 'Signed-in Google account does not match the linked vault owner.',
+      );
+    }
+
+    String? saltB64 = config.recoverySaltB64;
+    String? wrappedDek = config.recoveryWrappedDek;
+    int iterations = config.recoveryKdfIterations;
+
+    if (remoteEnvelopeJson != null && remoteEnvelopeJson.trim().isNotEmpty) {
+      final Object? decoded = jsonDecode(remoteEnvelopeJson);
+      if (decoded is Map<String, Object?>) {
+        final String? envSub = decoded['google_sub'] as String?;
+        if (envSub != null &&
+            !CryptoService.constantTimeEquals(
+              envSub.trim(),
+              verifiedGoogleSub.trim(),
+            )) {
+          return const AuthFailed(
+            message: 'Cloud recovery file belongs to a different Google account.',
+          );
+        }
+        saltB64 = (decoded['salt_b64'] as String?) ?? saltB64;
+        wrappedDek = (decoded['wrapped_dek'] as String?) ?? wrappedDek;
+        iterations = (decoded['kdf_iterations'] as int?) ?? iterations;
+      }
+    }
+
+    if (saltB64 == null || wrappedDek == null) {
+      return const AuthFailed(
+        message: 'No encrypted recovery key envelope found for this vault.',
+      );
+    }
+
+    final Uint8List recSalt = base64Decode(saltB64);
+    final Uint8List recKek = await _crypto.deriveKek(
+      password: normalizeRecoveryKey(recoveryKey),
+      salt: recSalt,
+      iterations: iterations,
+    );
+    Uint8List? masterDek;
+    Uint8List? newSalt;
+    Uint8List? newKek;
+
+    try {
+      masterDek = await _crypto.unwrapDek(
+        envelopeJson: wrappedDek,
+        kek: recKek,
+      );
+      newSalt = _crypto.generateSalt();
+      newKek = await _crypto.deriveKek(password: newPassword, salt: newSalt);
+      final String newHash = await _crypto.computeVerifierHash(newKek);
+      final String rewrapped = await _crypto.wrapDek(
+        dek: masterDek,
+        kek: newKek,
+      );
+      await _store.write(
+        config.copyWith(
+          pwdHash: newHash,
+          pwdSaltB64: base64Encode(newSalt),
+          pwdWrappedDek: rewrapped,
+          kdfIterations: _crypto.pbkdf2Iterations,
+          failedAttempts: 0,
+          clearLockout: true,
+        ),
+      );
+      await _audit('PASSWORD_RESET_GOOGLE', const <String, Object?>{});
+      return AuthUnlocked(masterDek: masterDek, authMode: 'GOOGLE_RECOVERY');
+    } catch (_) {
+      if (masterDek != null) {
+        CryptoService.zeroBytes(masterDek);
+      }
+      await _audit('PASSWORD_RESET_FAILED', <String, Object?>{
+        'reason': 'invalid_recovery_key',
+      });
+      return const AuthFailed(
+        message: 'Invalid Recovery Key. Please check and try again.',
+      );
+    } finally {
+      CryptoService.zeroBytes(recKek);
+      CryptoService.zeroBytes(recSalt);
+      if (newKek != null) CryptoService.zeroBytes(newKek);
+      if (newSalt != null) CryptoService.zeroBytes(newSalt);
     }
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/application/auth_controller.dart';
+import '../../auth/presentation/google_account_dialog.dart';
 import 'credits_card.dart';
 import 'software_update_card.dart';
 import 'theme_mode_toggle.dart';
@@ -184,6 +185,8 @@ class _SecuritySettingsScreenState
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          const GoogleAccountCard(),
           const SizedBox(height: 16),
           const SoftwareUpdateCard(),
           const SizedBox(height: 16),

@@ -18,7 +18,14 @@ class ProductsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
   String _search = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,9 +62,20 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   SizedBox(
                     width: 240,
                     child: TextField(
-                      decoration: const InputDecoration(
+                      controller: _searchCtrl,
+                      decoration: InputDecoration(
                         hintText: 'Search name or HSN...',
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _search.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _search = '');
+                                },
+                              ),
                       ),
                       onChanged: (String v) => setState(() => _search = v),
                     ),
@@ -126,15 +144,32 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           ],
                         ),
                         subtitle: Text(
-                          '${product.fullDescription}\n'
-                          'Rate: Rs. ${IndianCurrency.formatPaise(product.defaultRatePaise)} / ${product.defaultUnit} • '
-                          'GST ${IndianCurrency.formatGstBps(product.defaultGstBps)}% • '
-                          'FWD: Rs. ${IndianCurrency.formatPaise(product.defaultFwdPaise)}',
+                          <String>[
+                            if (product.fullDescription.trim() !=
+                                product.displayName.trim())
+                              product.fullDescription.trim(),
+                            'Rate: Rs. ${IndianCurrency.formatPaise(product.defaultRatePaise)} / ${product.defaultUnit} • '
+                                'GST ${IndianCurrency.formatGstBps(product.defaultGstBps)}% • '
+                                'FWD: Rs. ${IndianCurrency.formatPaise(product.defaultFwdPaise)}',
+                          ].join('\n'),
                         ),
-                        isThreeLine: true,
+                        isThreeLine:
+                            product.fullDescription.trim() !=
+                            product.displayName.trim(),
                         trailing: Wrap(
                           spacing: 4,
                           children: <Widget>[
+                            IconButton(
+                              tooltip: 'Duplicate product',
+                              icon: const Icon(Icons.copy_outlined),
+                              onPressed: () => showDialog<bool>(
+                                context: context,
+                                builder: (_) => ProductFormDialog(
+                                  activeCompany: activeCompany,
+                                  initialCopy: product,
+                                ),
+                              ),
+                            ),
                             IconButton(
                               tooltip: 'Edit product',
                               icon: const Icon(Icons.edit_outlined),

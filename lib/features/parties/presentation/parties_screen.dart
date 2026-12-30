@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,8 +19,15 @@ class PartiesScreen extends ConsumerStatefulWidget {
 }
 
 class _PartiesScreenState extends ConsumerState<PartiesScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
   PartyRole? _roleFilter;
   String _search = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,9 +106,20 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
               SizedBox(
                 width: 280,
                 child: TextField(
-                  decoration: const InputDecoration(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
                     hintText: 'Search name or GSTIN...',
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _search.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          ),
                   ),
                   onChanged: (String v) => setState(() => _search = v),
                 ),
@@ -176,6 +195,23 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                         trailing: Wrap(
                           spacing: 4,
                           children: <Widget>[
+                            if (party.gstin.trim().isNotEmpty)
+                              IconButton(
+                                tooltip: 'Copy GSTIN',
+                                icon: const Icon(Icons.copy_outlined),
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: party.gstin.trim()),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('GSTIN copied.'),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
                             IconButton(
                               tooltip: 'Edit party',
                               icon: const Icon(Icons.edit_outlined),

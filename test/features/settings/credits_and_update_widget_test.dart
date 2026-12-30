@@ -80,16 +80,23 @@ void main() {
   testWidgets('AppShell auto-checks updates on open and prompts download dialog', (
     WidgetTester tester,
   ) async {
+    AppShell.resetStartupUpdateGuard();
     final AppDatabase db = AppDatabase.forTesting(NativeDatabase.memory());
     await db.ensureInitialized();
     addTearDown(db.close);
+
+    final String longChangelog =
+        '## Highlights\n'
+        '- Added true WYSIWYG rich-text editor.\n'
+        '- Fixed in-app update dialog loop.\n'
+        '- Full changelog entry line: ${'details ' * 80}END_OF_CHANGELOG';
 
     final UpdateService mockService = UpdateService(
       currentVersion: '1.2.1',
       textFetcher: (_) async => jsonEncode(<String, Object?>{
         'tag_name': 'v1.3.0',
         'html_url': 'https://github.com/niladriash/VyaparVault/releases/tag/v1.3.0',
-        'body': 'Added auto-update prompt and separate PO Date column.',
+        'body': longChangelog,
         'assets': <Map<String, Object?>>[
           <String, Object?>{
             'name': 'VyaparVaultSetup_v1.3.0_x64.exe',
@@ -116,12 +123,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Update Available (v1.3.0)'), findsOneWidget);
+    expect(find.text('Update Available — v1.3.0'), findsOneWidget);
+    expect(find.text('Highlights'), findsOneWidget);
+    expect(find.textContaining('END_OF_CHANGELOG'), findsOneWidget);
     expect(find.text('Download & Install'), findsOneWidget);
     expect(find.text('Later'), findsOneWidget);
 
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
-    expect(find.text('Update Available (v1.3.0)'), findsNothing);
+    expect(find.text('Update Available — v1.3.0'), findsNothing);
   });
 }

@@ -12,15 +12,18 @@ import '../../workspace/application/workspace_providers.dart';
 /// Uses two clear fields (`Product Name` and optional `Specs / Drawing
 /// Alteration`) and parses monetary values via exact integer paise helpers.
 class ProductFormDialog extends ConsumerStatefulWidget {
-  /// Creates a [ProductFormDialog]. Pass [existing] to edit.
+  /// Creates a [ProductFormDialog]. Pass [existing] to edit, or [initialCopy]
+  /// to prefill a new product from an existing one.
   const ProductFormDialog({
     required this.activeCompany,
     this.existing,
+    this.initialCopy,
     super.key,
   });
 
   final CompanyRecord activeCompany;
   final ProductRecord? existing;
+  final ProductRecord? initialCopy;
 
   @override
   ConsumerState<ProductFormDialog> createState() => _ProductFormDialogState();
@@ -41,7 +44,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
   @override
   void initState() {
     super.initState();
-    final ProductRecord? p = widget.existing;
+    final ProductRecord? p = widget.existing ?? widget.initialCopy;
     _isShared = p != null && p.companyId == null;
     final String initialName = p?.shortName.trim() ?? '';
     final String initialSpecs = p == null
@@ -152,7 +155,11 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     final bool isEdit = widget.existing != null;
 
     return AlertDialog(
-      title: Text(isEdit ? 'Edit Product' : 'Add Product'),
+      title: Text(
+        isEdit
+            ? 'Edit Product'
+            : (widget.initialCopy != null ? 'Duplicate Product' : 'Add Product'),
+      ),
       content: SizedBox(
         width: 520,
         child: Form(
@@ -163,6 +170,8 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
               children: <Widget>[
                 TextFormField(
                   controller: _nameCtrl,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Product Name *',
                   ),
@@ -172,6 +181,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                 TextFormField(
                   controller: _specsCtrl,
                   maxLines: 3,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Specs / Drawing Alteration (optional)',
                     helperText: 'Shown on invoices as: Product Name - (Specs)',
@@ -183,6 +193,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _hsnCtrl,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'HSN Code *',
                         ),
@@ -193,6 +204,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _unitCtrl,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'Default Unit *',
                         ),
@@ -207,6 +219,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _rateCtrl,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'Default Rate (Rs.) *',
                         ),
@@ -217,6 +230,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _gstCtrl,
+                        textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(labelText: 'GST % *'),
                         validator: _validGstPercent,
                       ),
@@ -225,6 +239,10 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
                     Expanded(
                       child: TextFormField(
                         controller: _fwdCtrl,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) {
+                          if (!_saving) _save();
+                        },
                         decoration: const InputDecoration(
                           labelText: 'FWD / Unit (Rs.)',
                         ),

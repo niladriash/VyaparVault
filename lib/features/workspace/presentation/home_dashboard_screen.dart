@@ -41,16 +41,21 @@ class HomeDashboardScreen extends ConsumerWidget {
 
     int totalNetPaise = 0;
     int totalTaxPaise = 0;
+    int fyInvoiceCount = 0;
     int draftCount = 0;
     int signedCount = 0;
 
     for (final InvoiceRecord inv in invoices) {
-      totalNetPaise += inv.netPaise;
-      totalTaxPaise += inv.igstPaise + inv.cgstPaise + inv.sgstPaise;
       if (inv.status == InvoiceStatus.signed) {
         signedCount++;
       } else {
         draftCount++;
+      }
+      final String? fy = DateFormatUtils.financialYearFromString(inv.invDate);
+      if (fy == company.currentFy) {
+        fyInvoiceCount++;
+        totalNetPaise += inv.netPaise;
+        totalTaxPaise += inv.igstPaise + inv.cgstPaise + inv.sgstPaise;
       }
     }
 
@@ -93,7 +98,9 @@ class HomeDashboardScreen extends ConsumerWidget {
                   icon: Icons.account_balance_outlined,
                   label: 'Total GST',
                   value: '₹ ${IndianCurrency.formatPaise(totalTaxPaise)}',
-                  subtitle: 'IGST + CGST + SGST',
+                  subtitle: fyInvoiceCount == invoices.length
+                      ? 'FY ${company.currentFy} • IGST + CGST + SGST'
+                      : 'FY ${company.currentFy} ($fyInvoiceCount inv)',
                 ),
                 _KpiCard(
                   width: cardW,

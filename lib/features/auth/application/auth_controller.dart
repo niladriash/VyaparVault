@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/auth_config_store.dart';
@@ -5,6 +8,8 @@ import '../../../core/security/auth_method.dart';
 import '../../../core/security/auth_service.dart';
 import '../../../core/security/crypto_service.dart';
 import '../../../core/security/session_guard.dart';
+import '../../../services/google/google_oauth_service.dart';
+import '../../../services/sync/google_drive_sync_provider.dart';
 
 /// High-level authentication gate states.
 enum AuthStatus { loading, setupRequired, locked, unlocked }
@@ -18,6 +23,10 @@ final class AuthUiState {
     this.errorMessage,
     this.lockedUntilUtcMs,
     this.idleTimeoutMins = 15,
+    this.googleEmail,
+    this.isGuestMode = true,
+    this.hasRecoveryEnvelope = false,
+    this.pendingRecoveryKey,
   });
 
   final AuthStatus status;
@@ -25,6 +34,15 @@ final class AuthUiState {
   final String? errorMessage;
   final int? lockedUntilUtcMs;
   final int idleTimeoutMins;
+  final String? googleEmail;
+  final bool isGuestMode;
+  final bool hasRecoveryEnvelope;
+
+  /// One-time in-memory Recovery Key shown immediately after Google Sign-Up.
+  /// Never persisted to disk or logged.
+  final String? pendingRecoveryKey;
+
+  bool get hasGoogleAccount => googleEmail != null && googleEmail!.isNotEmpty;
 
   AuthUiState copyWith({
     AuthStatus? status,
@@ -34,6 +52,12 @@ final class AuthUiState {
     int? lockedUntilUtcMs,
     bool clearLockout = false,
     int? idleTimeoutMins,
+    String? googleEmail,
+    bool clearGoogleEmail = false,
+    bool? isGuestMode,
+    bool? hasRecoveryEnvelope,
+    String? pendingRecoveryKey,
+    bool clearPendingRecoveryKey = false,
   }) => AuthUiState(
     status: status ?? this.status,
     isBusy: isBusy ?? this.isBusy,
@@ -42,8 +66,18 @@ final class AuthUiState {
         ? null
         : (lockedUntilUtcMs ?? this.lockedUntilUtcMs),
     idleTimeoutMins: idleTimeoutMins ?? this.idleTimeoutMins,
+    googleEmail: clearGoogleEmail ? null : (googleEmail ?? this.googleEmail),
+    isGuestMode: isGuestMode ?? this.isGuestMode,
+    hasRecoveryEnvelope: hasRecoveryEnvelope ?? this.hasRecoveryEnvelope,
+    pendingRecoveryKey: clearPendingRecoveryKey
+        ? null
+        : (pendingRecoveryKey ?? this.pendingRecoveryKey),
   );
 }
+
+/// Provides the active [GoogleOAuthClient] (overridable in tests / Android).
+final Provider<GoogleOAuthClient> googleOAuthProvider =
+    Provider<GoogleOAuthClient>((Ref ref) => WindowsGoogleOAuthService());
 
 /// Provides the active [AuthConfigStore] (overridable in tests).
 final Provider<AuthConfigStore> authConfigStoreProvider =
@@ -95,33 +129,196 @@ final class AuthController extends Notifier<AuthUiState> {
       status: AuthStatus.locked,
       idleTimeoutMins: config.idleTimeoutMins,
       lockedUntilUtcMs: config.lockedUntilUtc,
+      googleEmail: config.googleEmail,
+      isGuestMode: config.isGuestMode,
+      hasRecoveryEnvelope: config.hasRecoveryEnvelope,
     );
   }
 
   /// Completes first-run setup and unlocks the active session.
-  Future<void> setupPassword(String password, String confirmPassword) async {
+  ///
+  /// When [linkGoogle] is `true`, authenticates with Google and wraps the new
+  /// Master DEK under a one-time zero-knowledge Recovery Key uploaded to Google
+  /// Drive `appDataFolder`. Returns the Recovery Key (or `null` for Guest).
+  Future<String?> setupPassword(
+    String password,
+    String confirmPassword, {
+    bool linkGoogle = false,
+  }) async {
     if (password != confirmPassword) {
       state = state.copyWith(errorMessage: 'Passwords do not match.');
-      return;
+      return null;
     }
     final String? policyError = AuthService.validatePasswordPolicy(password);
     if (policyError != null) {
       state = state.copyWith(errorMessage: policyError);
-      return;
+      return null;
     }
 
     state = state.copyWith(isBusy: true, clearError: true);
     try {
-      final AuthUnlocked unlocked = await ref
-          .read(authServiceProvider)
-          .setupPassword(password, idleTimeoutMins: state.idleTimeoutMins);
+      GoogleAccountSession? googleSession;
+      if (linkGoogle) {
+        googleSession = await ref.read(googleOAuthProvider).signIn();
+      }
+      final AuthService auth = ref.read(authServiceProvider);
+      final AuthUnlocked unlocked = await auth.setupPassword(
+        password,
+        idleTimeoutMins: state.idleTimeoutMins,
+      );
+
+      String? recoveryKey;
+      if (googleSession != null) {
+        final RecoveryEnvelopeResult enrolled = await auth.enrollGoogleRecovery(
+          googleSub: googleSession.sub,
+          googleEmail: googleSession.email,
+          masterDek: unlocked.masterDek,
+        );
+        recoveryKey = enrolled.recoveryKey;
+        try {
+          await _uploadRecoveryEnvelope(enrolled.encryptedEnvelopeJson);
+        } catch (_) {
+          // Non-fatal during setup: local recovery envelope is already saved;
+          // next Google Drive sync can re-upload it.
+        }
+        state = state.copyWith(
+          googleEmail: googleSession.email,
+          isGuestMode: false,
+          hasRecoveryEnvelope: true,
+          pendingRecoveryKey: recoveryKey,
+        );
+      }
+
       _activateUnlockedSession(unlocked);
+      return recoveryKey;
+    } on GoogleAuthException catch (e) {
+      state = state.copyWith(isBusy: false, errorMessage: e.message);
+      return null;
     } catch (_) {
       state = state.copyWith(
         isBusy: false,
         errorMessage: 'Could not complete password setup.',
       );
+      return null;
     }
+  }
+
+  /// Links (or rotates Recovery Key for) a Google account on an unlocked vault.
+  /// Returns the new one-time Recovery Key to show the user.
+  Future<String> linkOrRotateGoogleRecovery() async {
+    final Uint8List? dek = ref.read(sessionGuardProvider).activeDek;
+    if (dek == null) {
+      throw StateError('Unlock workspace before linking Google.');
+    }
+    final GoogleOAuthClient oauth = ref.read(googleOAuthProvider);
+    final GoogleAccountSession session = await oauth.signIn(
+      loginHint: state.googleEmail,
+    );
+    final RecoveryEnvelopeResult enrolled = await ref
+        .read(authServiceProvider)
+        .enrollGoogleRecovery(
+          googleSub: session.sub,
+          googleEmail: session.email,
+          masterDek: dek,
+        );
+    try {
+      await _uploadRecoveryEnvelope(enrolled.encryptedEnvelopeJson);
+    } catch (_) {
+      // Local recovery envelope is saved; user can retry upload via Sync.
+    }
+    state = state.copyWith(
+      googleEmail: session.email,
+      isGuestMode: false,
+      hasRecoveryEnvelope: true,
+    );
+    return enrolled.recoveryKey;
+  }
+
+  /// Clears the one-time in-memory Recovery Key once acknowledged by the user.
+  void clearPendingRecoveryKey() {
+    state = state.copyWith(clearPendingRecoveryKey: true);
+  }
+
+  /// Unlinks Google and switches the vault back to Offline Guest Mode.
+  Future<void> unlinkGoogleAccount() async {
+    await ref.read(googleOAuthProvider).signOut();
+    await ref.read(authServiceProvider).unlinkGoogleAccount();
+    state = state.copyWith(
+      clearGoogleEmail: true,
+      isGuestMode: true,
+      hasRecoveryEnvelope: false,
+    );
+  }
+
+  /// Signs in with Google on the lock screen to verify identity (returns
+  /// session email if matched, or throws [GoogleAuthException]).
+  Future<GoogleAccountSession> verifyGoogleIdentityForUnlock() async {
+    final GoogleOAuthClient oauth = ref.read(googleOAuthProvider);
+    return oauth.signIn(loginHint: state.googleEmail);
+  }
+
+  /// Resets a forgotten password using a verified Google session AND the
+  /// user's zero-knowledge Recovery Key.
+  Future<String?> resetPasswordWithGoogle({
+    required GoogleAccountSession verifiedSession,
+    required String recoveryKey,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    if (newPassword != confirmPassword) {
+      return 'New passwords do not match.';
+    }
+    state = state.copyWith(isBusy: true, clearError: true);
+    try {
+      String? remoteEnvelopeJson;
+      try {
+        final GoogleDriveSyncProvider drive = GoogleDriveSyncProvider(
+          accessTokenProvider: () =>
+              ref.read(googleOAuthProvider).getValidAccessToken(),
+        );
+        final Uint8List? remoteBytes = await drive.downloadAppDataFile(
+          GoogleDriveSyncProvider.recoveryEnvelopeFileName,
+        );
+        if (remoteBytes != null && remoteBytes.isNotEmpty) {
+          remoteEnvelopeJson = utf8.decode(remoteBytes);
+        }
+      } catch (_) {
+        // Fallback to local encrypted recovery envelope if offline.
+      }
+
+      final AuthOutcome outcome = await ref
+          .read(authServiceProvider)
+          .resetPasswordWithGoogleRecovery(
+            verifiedGoogleSub: verifiedSession.sub,
+            recoveryKey: recoveryKey,
+            newPassword: newPassword,
+            remoteEnvelopeJson: remoteEnvelopeJson,
+          );
+      switch (outcome) {
+        case AuthUnlocked():
+          _activateUnlockedSession(outcome);
+          return null;
+        case AuthFailed():
+          state = state.copyWith(isBusy: false, errorMessage: outcome.message);
+          return outcome.message;
+      }
+    } catch (e) {
+      final String msg = 'Password reset failed: $e';
+      state = state.copyWith(isBusy: false, errorMessage: msg);
+      return msg;
+    }
+  }
+
+  Future<void> _uploadRecoveryEnvelope(String envelopeJson) async {
+    final GoogleDriveSyncProvider drive = GoogleDriveSyncProvider(
+      accessTokenProvider: () =>
+          ref.read(googleOAuthProvider).getValidAccessToken(),
+    );
+    await drive.uploadAppDataFile(
+      fileName: GoogleDriveSyncProvider.recoveryEnvelopeFileName,
+      bytes: Uint8List.fromList(utf8.encode(envelopeJson)),
+      mimeType: 'application/json',
+    );
   }
 
   /// Attempts Mode A password login.

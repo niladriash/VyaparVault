@@ -8,6 +8,7 @@ import 'package:gst_billing_suite/core/theme/app_theme.dart';
 import 'package:gst_billing_suite/data/db/app_database.dart';
 import 'package:gst_billing_suite/data/models/company_record.dart';
 import 'package:gst_billing_suite/features/letters/domain/rich_text_parser.dart';
+import 'package:gst_billing_suite/features/letters/presentation/rich_text_editing_controller.dart';
 import 'package:gst_billing_suite/features/settings/presentation/backup_export_screen.dart';
 import 'package:gst_billing_suite/features/workspace/application/workspace_providers.dart';
 import 'package:gst_billing_suite/features/workspace/presentation/app_shell.dart';
@@ -160,6 +161,32 @@ void main() {
       ),
       throwsArgumentError,
     );
+  });
+
+  test('RichTextEditingController hides raw markers, toggles styles, and pastes cleanly', () {
+    final RichTextEditingController ctrl = RichTextEditingController();
+    ctrl.loadFromMarkup('## Heading\nHello **bold** world');
+
+    // Zero raw markdown syntax characters visible to the user.
+    expect(ctrl.text, 'Heading\nHello bold world');
+    expect(ctrl.text, isNot(contains('**')));
+    expect(ctrl.text, isNot(contains('##')));
+    expect(ctrl.runs.any((r) => r.bold && ctrl.text.substring(r.start, r.end) == 'bold'), isTrue);
+
+    // Toggle italic on "world".
+    final int worldStart = ctrl.text.indexOf('world');
+    ctrl.selection = TextSelection(baseOffset: worldStart, extentOffset: worldStart + 5);
+    ctrl.toggleItalic();
+    expect(ctrl.runs.any((r) => r.italic && ctrl.text.substring(r.start, r.end) == 'world'), isTrue);
+
+    // Paste plain clipboard text before "bold" -> shifts style runs accurately.
+    final int boldStart = ctrl.text.indexOf('bold');
+    ctrl.selection = TextSelection.collapsed(offset: boldStart);
+    ctrl.insertPlainText('very ');
+    expect(ctrl.text, 'Heading\nHello very bold world');
+    expect(ctrl.runs.any((r) => r.bold && ctrl.text.substring(r.start, r.end) == 'bold'), isTrue);
+    expect(ctrl.toMarkup(), '## Heading\nHello very **bold** *world*');
+    ctrl.dispose();
   });
 
   testWidgets('BackupExportScreen renders Restore from Backup card', (

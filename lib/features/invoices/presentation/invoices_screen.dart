@@ -431,7 +431,59 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    if (invoices.isNotEmpty)
+                      Builder(
+                        builder: (BuildContext context) {
+                          int sumNet = 0;
+                          int sumTax = 0;
+                          for (final InvoiceRecord inv in invoices) {
+                            sumNet += inv.netPaise;
+                            sumTax +=
+                                inv.igstPaise + inv.cgstPaise + inv.sgstPaise;
+                          }
+                          final bool hasFilter =
+                              _searchQuery.trim().isNotEmpty ||
+                              _selectedFy != null ||
+                              _selectedDivision != null ||
+                              _statusFilter != null;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    '${invoices.length} invoice${invoices.length == 1 ? '' : 's'}  •  '
+                                    'Net: ₹ ${IndianCurrency.formatPaise(sumNet)}  •  '
+                                    'GST: ₹ ${IndianCurrency.formatPaise(sumTax)}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                if (hasFilter)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() {
+                                        _searchQuery = '';
+                                        _selectedFy = null;
+                                        _selectedDivision = null;
+                                        _statusFilter = null;
+                                      });
+                                    },
+                                    icon: const Icon(
+                                      Icons.filter_alt_off_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Clear Filters'),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     Expanded(
                       child: invoices.isEmpty
                           ? Center(
@@ -563,6 +615,16 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                                 _signInvoice(context, ref, inv),
                                           ),
                                         IconButton(
+                                          tooltip: 'Duplicate as new draft',
+                                          icon: const Icon(Icons.copy_outlined),
+                                          onPressed: () => _openBuilder(
+                                            context,
+                                            ref,
+                                            company,
+                                            duplicateFrom: inv,
+                                          ),
+                                        ),
+                                        IconButton(
                                           tooltip: isSigned
                                               ? 'View invoice'
                                               : 'Edit draft',
@@ -614,6 +676,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     WidgetRef ref,
     CompanyRecord company, {
     InvoiceRecord? existing,
+    InvoiceRecord? duplicateFrom,
   }) async {
     final List<PartyRecord> parties = await ref.read(
       activePartiesProvider.future,
@@ -622,10 +685,11 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       activeProductsProvider.future,
     );
     final InvoiceRepo? invoiceRepo = ref.read(invoiceRepoProvider);
+    final InvoiceRecord? source = existing ?? duplicateFrom;
     final List<InvoiceItemRecord> items =
-        (existing == null || invoiceRepo == null)
+        (source == null || invoiceRepo == null)
         ? const <InvoiceItemRecord>[]
-        : await invoiceRepo.getItems(existing.id);
+        : await invoiceRepo.getItems(source.id);
 
     if (!context.mounted) {
       return;
@@ -637,7 +701,13 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
           parties: parties,
           products: products,
           existing: existing,
-          existingItems: items,
+          existingItems: existing == null
+              ? const <InvoiceItemRecord>[]
+              : items,
+          duplicateFrom: duplicateFrom,
+          duplicateFromItems: duplicateFrom == null
+              ? const <InvoiceItemRecord>[]
+              : items,
         ),
       ),
     );

@@ -287,37 +287,61 @@ class UpdateService {
     Uri uri, {
     void Function(int received, int total)? onProgress,
   }) async {
-    _assertAllowedHttpsUri(uri);
     final HttpClient client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+      ..connectionTimeout = const Duration(seconds: 20);
     try {
-      final HttpClientRequest req = await client.getUrl(uri);
-      req.followRedirects = true;
-      req.maxRedirects = 5;
-      req.headers.set(
-        HttpHeaders.userAgentHeader,
-        'VyaparVault/${AppBrand.version}',
-      );
-      final HttpClientResponse res = await req.close();
-      if (res.statusCode != HttpStatus.ok) {
-        await res.drain<void>();
-        throw HttpException('Download failed (HTTP ${res.statusCode}).');
+      Uri current = uri;
+      for (int hop = 0; hop <= 6; hop++) {
+        _assertAllowedHttpsUri(current);
+        final HttpClientRequest req = await client.getUrl(current);
+        req.followRedirects = false;
+        req.headers.set(
+          HttpHeaders.userAgentHeader,
+          'VyaparVault/${AppBrand.version}',
+        );
+        final HttpClientResponse res = await req.close();
+        if (res.statusCode >= 300 && res.statusCode < 400) {
+          final String? location = res.headers.value(
+            HttpHeaders.locationHeader,
+          );
+          await res.drain<void>();
+          if (location == null || location.isEmpty) {
+            throw HttpException('Redirect missing Location header.');
+          }
+          current = current.resolve(location);
+          continue;
+        }
+        if (res.statusCode != HttpStatus.ok) {
+          await res.drain<void>();
+          throw HttpException('Download failed (HTTP ${res.statusCode}).');
+        }
+        final int total = res.contentLength;
+        int received = 0;
+        final List<int> buffer = <int>[];
+        await for (final List<int> chunk in res) {
+          buffer.addAll(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+        return buffer;
       }
-      final int total = res.contentLength;
-      int received = 0;
-      final List<int> buffer = <int>[];
-      await for (final List<int> chunk in res) {
-        buffer.addAll(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
-      }
-      return buffer;
+      throw const HttpException('Too many redirects while downloading update.');
     } finally {
       client.close(force: true);
     }
   }
 
   static Future<void> _defaultLaunchInstaller(File installerFile) async {
+    if (Platform.isWindows) {
+      // Launch via Windows shell (`start`) so UAC elevation succeeds cleanly
+      // and Inno Setup can close/restart the app without mutex conflicts.
+      await Process.start(
+        'cmd.exe',
+        <String>['/c', 'start', '', installerFile.path],
+        mode: ProcessStartMode.detached,
+      );
+      return;
+    }
     await Process.start(
       installerFile.path,
       const <String>[],

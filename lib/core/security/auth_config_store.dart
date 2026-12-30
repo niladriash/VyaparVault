@@ -22,6 +22,12 @@ final class AuthConfigData {
     this.lockedUntilUtc,
     this.idleTimeoutMins = 15,
     this.linuxPkcs11LibPath,
+    this.googleSub,
+    this.googleEmail,
+    this.recoverySaltB64,
+    this.recoveryWrappedDek,
+    this.recoveryKdfIterations = 600000,
+    this.isGuestMode = true,
   });
 
   final String pwdHash;
@@ -38,6 +44,24 @@ final class AuthConfigData {
   final int? lockedUntilUtc;
   final int idleTimeoutMins;
   final String? linuxPkcs11LibPath;
+  final String? googleSub;
+  final String? googleEmail;
+  final String? recoverySaltB64;
+  final String? recoveryWrappedDek;
+  final int recoveryKdfIterations;
+  final bool isGuestMode;
+
+  bool get hasGoogleAccount =>
+      googleSub != null &&
+      googleSub!.isNotEmpty &&
+      googleEmail != null &&
+      googleEmail!.isNotEmpty;
+
+  bool get hasRecoveryEnvelope =>
+      recoverySaltB64 != null &&
+      recoverySaltB64!.isNotEmpty &&
+      recoveryWrappedDek != null &&
+      recoveryWrappedDek!.isNotEmpty;
 
   AuthConfigData copyWith({
     String? pwdHash,
@@ -48,6 +72,13 @@ final class AuthConfigData {
     int? lockedUntilUtc,
     bool clearLockout = false,
     int? idleTimeoutMins,
+    String? googleSub,
+    String? googleEmail,
+    String? recoverySaltB64,
+    String? recoveryWrappedDek,
+    int? recoveryKdfIterations,
+    bool clearGoogleAccount = false,
+    bool? isGuestMode,
   }) => AuthConfigData(
     pwdHash: pwdHash ?? this.pwdHash,
     pwdSaltB64: pwdSaltB64 ?? this.pwdSaltB64,
@@ -65,6 +96,16 @@ final class AuthConfigData {
         : (lockedUntilUtc ?? this.lockedUntilUtc),
     idleTimeoutMins: idleTimeoutMins ?? this.idleTimeoutMins,
     linuxPkcs11LibPath: linuxPkcs11LibPath,
+    googleSub: clearGoogleAccount ? null : (googleSub ?? this.googleSub),
+    googleEmail: clearGoogleAccount ? null : (googleEmail ?? this.googleEmail),
+    recoverySaltB64: clearGoogleAccount
+        ? null
+        : (recoverySaltB64 ?? this.recoverySaltB64),
+    recoveryWrappedDek: clearGoogleAccount
+        ? null
+        : (recoveryWrappedDek ?? this.recoveryWrappedDek),
+    recoveryKdfIterations: recoveryKdfIterations ?? this.recoveryKdfIterations,
+    isGuestMode: isGuestMode ?? this.isGuestMode,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -82,6 +123,12 @@ final class AuthConfigData {
     'locked_until_utc': lockedUntilUtc,
     'idle_timeout_mins': idleTimeoutMins,
     'linux_pkcs11_lib_path': linuxPkcs11LibPath,
+    'google_sub': googleSub,
+    'google_email': googleEmail,
+    'recovery_salt': recoverySaltB64,
+    'recovery_wrapped_dek': recoveryWrappedDek,
+    'recovery_kdf_iterations': recoveryKdfIterations,
+    'is_guest_mode': isGuestMode,
   };
 
   factory AuthConfigData.fromJson(Map<String, Object?> json) => AuthConfigData(
@@ -99,6 +146,12 @@ final class AuthConfigData {
     lockedUntilUtc: json['locked_until_utc'] as int?,
     idleTimeoutMins: (json['idle_timeout_mins'] as int?) ?? 15,
     linuxPkcs11LibPath: json['linux_pkcs11_lib_path'] as String?,
+    googleSub: json['google_sub'] as String?,
+    googleEmail: json['google_email'] as String?,
+    recoverySaltB64: json['recovery_salt'] as String?,
+    recoveryWrappedDek: json['recovery_wrapped_dek'] as String?,
+    recoveryKdfIterations: (json['recovery_kdf_iterations'] as int?) ?? 600000,
+    isGuestMode: (json['is_guest_mode'] as bool?) ?? true,
   );
 }
 

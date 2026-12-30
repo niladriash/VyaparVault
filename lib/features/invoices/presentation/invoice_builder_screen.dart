@@ -104,13 +104,17 @@ final class _EditableLine {
 /// Consignee default-receiver auto-fill, Custom items + Save to Master, and
 /// strict read-only view for `SIGNED` invoices.
 class InvoiceBuilderScreen extends ConsumerStatefulWidget {
-  /// Creates an [InvoiceBuilderScreen].
+  /// Creates an [InvoiceBuilderScreen]. Pass [duplicateFrom] to prefill a
+  /// brand-new draft from an existing (draft or signed) invoice without
+  /// modifying the source record.
   const InvoiceBuilderScreen({
     required this.company,
     required this.parties,
     required this.products,
     this.existing,
     this.existingItems = const <InvoiceItemRecord>[],
+    this.duplicateFrom,
+    this.duplicateFromItems = const <InvoiceItemRecord>[],
     super.key,
   });
 
@@ -119,6 +123,8 @@ class InvoiceBuilderScreen extends ConsumerStatefulWidget {
   final List<ProductRecord> products;
   final InvoiceRecord? existing;
   final List<InvoiceItemRecord> existingItems;
+  final InvoiceRecord? duplicateFrom;
+  final List<InvoiceItemRecord> duplicateFromItems;
 
   @override
   ConsumerState<InvoiceBuilderScreen> createState() =>
@@ -184,6 +190,10 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   void initState() {
     super.initState();
     final InvoiceRecord? inv = widget.existing;
+    final InvoiceRecord? seed = inv ?? widget.duplicateFrom;
+    final List<InvoiceItemRecord> seedItems = inv != null
+        ? widget.existingItems
+        : widget.duplicateFromItems;
     final String today = DateFormatUtils.todayDdMmYyyy();
 
     _invDateCtrl = TextEditingController(
@@ -202,30 +212,30 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     _supplyDtCtrl = TextEditingController(
       text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.supplyDt),
     );
-    _fwdMode = inv?.fwdMode == 'FLAT' ? FwdMode.flat : FwdMode.perUnit;
+    _fwdMode = seed?.fwdMode == 'FLAT' ? FwdMode.flat : FwdMode.perUnit;
     _fwdRateCtrl = TextEditingController(
-      text: inv == null
+      text: seed == null
           ? '0.00'
-          : IndianCurrency.paiseToDecimal(inv.fwdRatePaise).toString(),
+          : IndianCurrency.paiseToDecimal(seed.fwdRatePaise).toString(),
     );
     _frtCtrl = TextEditingController(
-      text: inv == null
+      text: seed == null
           ? '0.00'
-          : IndianCurrency.paiseToDecimal(inv.frtPaise).toString(),
+          : IndianCurrency.paiseToDecimal(seed.frtPaise).toString(),
     );
     _gstPctCtrl = TextEditingController(
-      text: inv == null ? '18' : IndianCurrency.formatGstBps(inv.gstBps),
+      text: seed == null ? '18' : IndianCurrency.formatGstBps(seed.gstBps),
     );
-    _packingCtrl = TextEditingController(text: inv?.packingNote ?? '');
+    _packingCtrl = TextEditingController(text: seed?.packingNote ?? '');
     _enclosuresCtrl = TextEditingController(
-      text: inv?.enclosures ?? widget.company.defaultEnclosures,
+      text: seed?.enclosures ?? widget.company.defaultEnclosures,
     );
-    _receiverId = inv?.receiverId;
-    _consigneeId = inv?.consigneeId;
-    _placeOfSupply = inv?.placeOfSupply ?? widget.company.stateCode;
+    _receiverId = seed?.receiverId;
+    _consigneeId = seed?.consigneeId;
+    _placeOfSupply = seed?.placeOfSupply ?? widget.company.stateCode;
 
-    if (widget.existingItems.isNotEmpty) {
-      _lines = widget.existingItems
+    if (seedItems.isNotEmpty) {
+      _lines = seedItems
           .map((InvoiceItemRecord item) {
             final (String poNo, String poDate) =
                 _EditableLine.splitOrderNoDate(item.orderNoDate);
@@ -569,7 +579,9 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
           _isReadOnly
               ? 'Invoice ${widget.existing!.invNo} (SIGNED - Read Only)'
               : widget.existing == null
-              ? 'New Invoice Draft'
+              ? (widget.duplicateFrom != null
+                    ? 'New Invoice Draft (Copy)'
+                    : 'New Invoice Draft')
               : 'Edit Draft ${widget.existing!.invNo}',
         ),
         actions: <Widget>[

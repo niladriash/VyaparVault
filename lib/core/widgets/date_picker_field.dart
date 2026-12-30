@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/date_format_utils.dart';
@@ -55,7 +56,7 @@ class DatePickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    final Widget field = TextField(
       controller: controller,
       enabled: enabled,
       readOnly: true,
@@ -64,13 +65,25 @@ class DatePickerField extends StatelessWidget {
         labelText: labelText,
         hintText: includeTime ? 'DD/MM/YYYY HH:mm' : 'DD/MM/YYYY',
         suffixIcon: enabled
-            ? IconButton(
-                tooltip: 'Pick $labelText',
-                icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                onPressed: () => _pick(context),
+            ? ExcludeFocus(
+                child: IconButton(
+                  tooltip: 'Pick $labelText',
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  onPressed: () => _pick(context),
+                ),
               )
             : null,
       ),
+    );
+    if (!enabled) {
+      return field;
+    }
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter): () => _pick(context),
+        const SingleActivator(LogicalKeyboardKey.space): () => _pick(context),
+      },
+      child: field,
     );
   }
 }

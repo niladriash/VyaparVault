@@ -11,14 +11,16 @@ import '../../../data/models/audit_and_sync_records.dart';
 import '../../../data/repositories/audit_repo.dart';
 import '../../../data/repositories/sync_outbox_repo.dart';
 import '../../../services/sync/cloud_sync_provider.dart';
+import '../../../services/sync/google_drive_sync_provider.dart';
 import '../../../services/sync/local_noop_sync_provider.dart';
 import '../../../services/sync/s3_sync_provider.dart';
 import '../../../services/sync/sync_engine.dart';
 import '../../../services/sync/webdav_sync_provider.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/presentation/google_account_dialog.dart';
 import '../../workspace/application/workspace_providers.dart';
 
-enum _SyncBackend { offline, webdav, s3 }
+enum _SyncBackend { offline, googleDrive, webdav, s3 }
 
 /// Zero-knowledge E2EE Cloud Sync Settings & Conflict Audit Viewer.
 class SyncSettingsScreen extends ConsumerStatefulWidget {
@@ -74,6 +76,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     }
     setState(() {
       _backend = switch (backendStr) {
+        'googleDrive' => _SyncBackend.googleDrive,
         'webdav' => _SyncBackend.webdav,
         's3' => _SyncBackend.s3,
         _ => _SyncBackend.offline,
@@ -127,6 +130,10 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     try {
       final CloudSyncProvider provider = switch (_backend) {
         _SyncBackend.offline => const LocalNoopSyncProvider(),
+        _SyncBackend.googleDrive => GoogleDriveSyncProvider(
+          accessTokenProvider: () =>
+              ref.read(googleOAuthProvider).getValidAccessToken(),
+        ),
         _SyncBackend.webdav => WebDavSyncProvider(
           baseUrl: Uri.parse(_endpointCtrl.text.trim()),
           username: _userCtrl.text.trim(),
@@ -201,11 +208,15 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   segments: const <ButtonSegment<_SyncBackend>>[
                     ButtonSegment<_SyncBackend>(
                       value: _SyncBackend.offline,
-                      label: Text('Offline Only'),
+                      label: Text('Offline'),
+                    ),
+                    ButtonSegment<_SyncBackend>(
+                      value: _SyncBackend.googleDrive,
+                      label: Text('Google Drive'),
                     ),
                     ButtonSegment<_SyncBackend>(
                       value: _SyncBackend.webdav,
-                      label: Text('WebDAV / Nextcloud'),
+                      label: Text('WebDAV'),
                     ),
                     ButtonSegment<_SyncBackend>(
                       value: _SyncBackend.s3,
@@ -216,7 +227,69 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   onSelectionChanged: (Set<_SyncBackend> s) =>
                       setState(() => _backend = s.first),
                 ),
-                if (_backend != _SyncBackend.offline) ...<Widget>[
+                if (_backend == _SyncBackend.googleDrive) ...<Widget>[
+                  const SizedBox(height: 14),
+                  Text(
+                    ref.watch(authControllerProvider).hasGoogleAccount
+                        ? 'Google Drive appDataFolder linked to '
+                              '${ref.watch(authControllerProvider).googleEmail}. '
+                              'All synced deltas and signed PDFs are encrypted '
+                              'locally with AES-256-GCM before upload.'
+                        : 'Link your Google account below to sync encrypted '
+                              'backups across Windows and future mobile apps '
+                              '(₹0 storage — uses your own Google Drive).',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                final bool ok =
+                                    await ensureGoogleClientConfigured(
+                                      context,
+                                      ref,
+                                    );
+                                if (!ok || !context.mounted) return;
+                                try {
+                                  final String key = await ref
+                                      .read(authControllerProvider.notifier)
+                                      .linkOrRotateGoogleRecovery();
+                                  final String email =
+                                      ref
+                                          .read(authControllerProvider)
+                                          .googleEmail ??
+                                      'Google';
+                                  if (!context.mounted) return;
+                                  await showRecoveryKeyOnceDialog(
+                                    context,
+                                    recoveryKey: key,
+                                    googleEmail: email,
+                                  );
+                                  _setStatus('Google Drive linked ($email).');
+                                } catch (e) {
+                                  _setStatus(
+                                    'Google link failed: $e',
+                                    isError: true,
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.login_outlined, size: 18),
+                        label: Text(
+                          ref.watch(authControllerProvider).hasGoogleAccount
+                              ? 'Reconnect Google'
+                              : 'Sign in with Google',
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else if (_backend != _SyncBackend.offline) ...<Widget>[
                   const SizedBox(height: 14),
                   TextField(
                     controller: _endpointCtrl,
