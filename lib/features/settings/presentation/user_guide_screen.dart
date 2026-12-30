@@ -94,6 +94,18 @@ class UserGuideScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const _GuideSection(
+            icon: Icons.qr_code_2_outlined,
+            title: '3b. Free e-Invoice & e-Way Bill Flow (100% Free, Zero API Cost)',
+            bullets: <String>[
+              '1. Validate & Export JSON: Click { } on an invoice (or bulk export in Backup tab). VyaparVault validates Doc No., GSTIN/State Code, PINs, HSN/SAC digits, dates, item count (≤1000), JSON size (≤2 MB), and e-Way Bill transport rules before saving.',
+              '2. Bulk Upload: Sign in at einvoice1.gst.gov.in (or ewaybillgst.gov.in) and upload the exported .json file under Bulk Upload.',
+              '3. Download Signed JSON: Download the portal\'s signed response JSON containing IRN, Ack No., Ack Date, SignedQRCode, and optional E-Way Bill details.',
+              '4. Import Signed JSON: Click "Import Signed JSON" on the Invoices screen (or in the row { } menu). VyaparVault matches by Invoice No. and saves metadata safely without altering immutable SIGNED invoice rows.',
+              '5. Print / Share: Preview or download the PDF — VyaparVault prints "Digitally Signed by NIC-IRP", the Ack timestamp, optional EWB details, and a large 94pt crisp vector QR code.',
+            ],
+          ),
+          const SizedBox(height: 12),
+          const _GuideSection(
             icon: Icons.mail_outline,
             title: '4. Official Company Letters',
             bullets: <String>[

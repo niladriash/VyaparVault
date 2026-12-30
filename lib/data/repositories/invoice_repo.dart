@@ -456,16 +456,83 @@ class InvoiceRepo {
     });
   }
 
-  /// Fetches an invoice by [id].
+  /// Attaches or updates NIC-IRP e-Invoice / e-Way Bill response metadata in
+  /// the dedicated `invoice_einvoice_meta` overlay table so `SIGNED` invoice
+  /// rows remain strictly immutable at the SQLite trigger level.
+  Future<InvoiceRecord> upsertEinvoiceMeta({
+    required String invoiceId,
+    required String irn,
+    required String ackNo,
+    required String ackDate,
+    required String signedQrCode,
+    String ewbNo = '',
+    String ewbDt = '',
+    String ewbValidTill = '',
+    String authMode = 'PASSWORD',
+  }) async {
+    return _db.transaction(() async {
+      final InvoiceRecord? existing = await getById(invoiceId);
+      if (existing == null) {
+        throw StateError('Invoice not found.');
+      }
+      final int now = _db.nowUtcMs();
+      await _db.customInsert(
+        'INSERT INTO invoice_einvoice_meta ('
+        'invoice_id, irn, ack_no, ack_date, signed_qr_code, '
+        'ewb_no, ewb_dt, ewb_valid_till, updated_at_utc'
+        ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+        'ON CONFLICT(invoice_id) DO UPDATE SET '
+        'irn = excluded.irn, '
+        'ack_no = excluded.ack_no, '
+        'ack_date = excluded.ack_date, '
+        'signed_qr_code = excluded.signed_qr_code, '
+        'ewb_no = excluded.ewb_no, '
+        'ewb_dt = excluded.ewb_dt, '
+        'ewb_valid_till = excluded.ewb_valid_till, '
+        'updated_at_utc = excluded.updated_at_utc',
+        variables: <Variable<Object>>[
+          Variable.withString(invoiceId),
+          Variable.withString(irn.trim()),
+          Variable.withString(ackNo.trim()),
+          Variable.withString(ackDate.trim()),
+          Variable.withString(signedQrCode.trim()),
+          Variable.withString(ewbNo.trim()),
+          Variable.withString(ewbDt.trim()),
+          Variable.withString(ewbValidTill.trim()),
+          Variable.withInt(now),
+        ],
+      );
+      await _auditRepo.append(
+        eventType: 'EINVOICE_IMPORTED',
+        authMode: authMode,
+        entityType: DbTables.invoices,
+        entityId: invoiceId,
+        meta: <String, Object?>{
+          'has_irn': irn.trim().isNotEmpty,
+          'has_ewb': ewbNo.trim().isNotEmpty,
+        },
+        createdUtc: now,
+      );
+      return (await getById(invoiceId))!;
+    });
+  }
+
+  /// Fetches an invoice by [id], overlaying `invoice_einvoice_meta` if present.
   Future<InvoiceRecord?> getById(
     String id, {
     bool includeDeleted = false,
   }) async {
-    final String query = includeDeleted
-        ? 'SELECT * FROM invoices WHERE id = ? LIMIT 1'
-        : 'SELECT * FROM invoices WHERE id = ? AND deleted_at_utc IS NULL LIMIT 1';
+    final String where = includeDeleted
+        ? 'i.id = ?'
+        : 'i.id = ? AND i.deleted_at_utc IS NULL';
     final List<QueryRow> rows = await _db.customSelect(
-      query,
+      'SELECT i.*, '
+      'm.irn AS meta_irn, m.ack_no AS meta_ack_no, m.ack_date AS meta_ack_date, '
+      'm.signed_qr_code AS meta_signed_qr_code, '
+      'm.ewb_no AS meta_ewb_no, m.ewb_dt AS meta_ewb_dt, m.ewb_valid_till AS meta_ewb_valid_till '
+      'FROM invoices i '
+      'LEFT JOIN invoice_einvoice_meta m ON m.invoice_id = i.id '
+      'WHERE $where LIMIT 1',
       variables: <Variable<Object>>[Variable.withString(id)],
     ).get();
     return rows.isEmpty ? null : _mapInvoiceRow(rows.first);
@@ -474,8 +541,14 @@ class InvoiceRepo {
   /// Lists active invoices for [companyId] sorted newest-first.
   Future<List<InvoiceRecord>> listByCompany(String companyId) async {
     final List<QueryRow> rows = await _db.customSelect(
-      'SELECT * FROM invoices WHERE company_id = ? AND deleted_at_utc IS NULL '
-      'ORDER BY updated_at_utc DESC, id DESC',
+      'SELECT i.*, '
+      'm.irn AS meta_irn, m.ack_no AS meta_ack_no, m.ack_date AS meta_ack_date, '
+      'm.signed_qr_code AS meta_signed_qr_code, '
+      'm.ewb_no AS meta_ewb_no, m.ewb_dt AS meta_ewb_dt, m.ewb_valid_till AS meta_ewb_valid_till '
+      'FROM invoices i '
+      'LEFT JOIN invoice_einvoice_meta m ON m.invoice_id = i.id '
+      'WHERE i.company_id = ? AND i.deleted_at_utc IS NULL '
+      'ORDER BY i.updated_at_utc DESC, i.id DESC',
       variables: <Variable<Object>>[Variable.withString(companyId)],
     ).get();
     return rows.map(_mapInvoiceRow).toList(growable: false);
@@ -605,16 +678,27 @@ class InvoiceRepo {
     dispatchedThrough: row.read<String>('dispatched_through'),
     destination: row.read<String>('destination'),
     deliveryTerms: row.read<String>('delivery_terms'),
-    irn: row.read<String>('irn'),
-    ackNo: row.read<String>('ack_no'),
-    ackDate: row.read<String>('ack_date'),
-    signedQrCode: row.read<String>('signed_qr_code'),
+    irn: _preferMeta(row, 'meta_irn', 'irn'),
+    ackNo: _preferMeta(row, 'meta_ack_no', 'ack_no'),
+    ackDate: _preferMeta(row, 'meta_ack_date', 'ack_date'),
+    signedQrCode: _preferMeta(row, 'meta_signed_qr_code', 'signed_qr_code'),
+    ewbNo: row.readNullable<String>('meta_ewb_no') ?? '',
+    ewbDt: row.readNullable<String>('meta_ewb_dt') ?? '',
+    ewbValidTill: row.readNullable<String>('meta_ewb_valid_till') ?? '',
     status: InvoiceStatus.fromDb(row.read<String>('status')),
     signedPdfPath: row.readNullable<String>('signed_pdf_path'),
     signedPdfSha256: row.readNullable<String>('signed_pdf_sha256'),
     signedAtUtc: row.readNullable<int>('signed_at_utc'),
     signerCn: row.readNullable<String>('signer_cn'),
   );
+
+  static String _preferMeta(QueryRow row, String metaCol, String baseCol) {
+    final String? meta = row.readNullable<String>(metaCol);
+    if (meta != null && meta.trim().isNotEmpty) {
+      return meta;
+    }
+    return row.read<String>(baseCol);
+  }
 
   static InvoiceItemRecord _mapItemRow(QueryRow row) => InvoiceItemRecord(
     id: row.read<String>('id'),

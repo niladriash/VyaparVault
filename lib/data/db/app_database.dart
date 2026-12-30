@@ -152,6 +152,18 @@ class AppDatabase extends GeneratedDatabase {
         column: 'gst_bps',
         definition: 'INTEGER',
       );
+      await customStatement('''
+CREATE TABLE IF NOT EXISTS invoice_einvoice_meta (
+  invoice_id TEXT PRIMARY KEY NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  irn TEXT NOT NULL DEFAULT '',
+  ack_no TEXT NOT NULL DEFAULT '',
+  ack_date TEXT NOT NULL DEFAULT '',
+  signed_qr_code TEXT NOT NULL DEFAULT '',
+  ewb_no TEXT NOT NULL DEFAULT '',
+  ewb_dt TEXT NOT NULL DEFAULT '',
+  ewb_valid_till TEXT NOT NULL DEFAULT '',
+  updated_at_utc INTEGER NOT NULL
+)''');
       await _ensureDeviceMetaRow();
     },
   );

@@ -20,6 +20,7 @@ import '../../../data/repositories/product_repo.dart';
 import '../../../services/pdf/pdf_export_service.dart';
 import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../workspace/application/workspace_providers.dart';
+import '../application/einvoice_mode_provider.dart';
 import '../application/invoice_copies_provider.dart';
 import '../application/invoice_round_off_provider.dart';
 import '../application/invoice_watermark_provider.dart';
@@ -1097,60 +1098,63 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
                       ),
                     ],
                   ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 8),
-                    title: Text(
-                      'e-Invoice Details (Optional — >₹5 Cr Turnover)',
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    subtitle: Text(
-                      'Skip for <₹5 Cr turnover (hidden on PDF when blank). Paste free NIC portal IRN, Ack No., and Signed QR string.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    children: <Widget>[
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _irnCtrl,
-                        enabled: !_isReadOnly,
-                        decoration: const InputDecoration(
-                          labelText: 'IRN (Invoice Reference Number)',
-                        ),
+                  if (ref.watch(einvoiceModeProvider) ||
+                      _irnCtrl.text.trim().isNotEmpty)
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 8),
+                      title: Text(
+                        'e-Invoice Details (Optional — >₹5 Cr Turnover)',
+                        style: theme.textTheme.labelLarge,
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: TextField(
-                              controller: _ackNoCtrl,
-                              enabled: !_isReadOnly,
-                              decoration: const InputDecoration(
-                                labelText: 'Ack No.',
+                      subtitle: Text(
+                        'Skip for <₹5 Cr turnover (hidden on PDF when blank). Paste free NIC portal IRN, Ack No., and Signed QR string.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      children: <Widget>[
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _irnCtrl,
+                          enabled: !_isReadOnly,
+                          decoration: const InputDecoration(
+                            labelText: 'IRN (Invoice Reference Number)',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: TextField(
+                                controller: _ackNoCtrl,
+                                enabled: !_isReadOnly,
+                                decoration: const InputDecoration(
+                                  labelText: 'Ack No.',
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: DatePickerField(
-                              controller: _ackDateCtrl,
-                              enabled: !_isReadOnly,
-                              labelText: 'Ack Date',
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: DatePickerField(
+                                controller: _ackDateCtrl,
+                                enabled: !_isReadOnly,
+                                labelText: 'Ack Date',
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _signedQrCtrl,
-                        enabled: !_isReadOnly,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Signed QR Code String (from NIC Portal)',
-                          hintText: 'Paste SignedQRCode payload to render offline vector QR on invoice...',
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _signedQrCtrl,
+                          enabled: !_isReadOnly,
+                          maxLines: 3,
+                          decoration: const InputDecoration(
+                            labelText: 'Signed QR Code String (from NIC Portal)',
+                            hintText:
+                                'Paste SignedQRCode payload to render offline vector QR on invoice...',
+                          ),
+                        ),
+                      ],
+                    ),
                   if (!_isReadOnly) ...<Widget>[
                     const SizedBox(height: 8),
                     Wrap(

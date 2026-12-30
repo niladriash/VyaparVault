@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,8 +12,13 @@ import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/repositories/invoice_repo.dart';
 import '../../../services/export/backup_service.dart';
+import '../../../services/export/einvoice_json_export_service.dart';
+import '../../../services/export/eway_bill_json_export_service.dart';
 import '../../../services/export/gstr_export_service.dart';
+import '../../../services/export/nic_export_validator.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../invoices/application/einvoice_mode_provider.dart';
+import '../../invoices/presentation/nic_validation_dialog.dart';
 import '../../workspace/application/workspace_providers.dart';
 
 /// Backup (`.gstbak` AES-256-GCM export & restore) and Monthly GSTR-1
@@ -254,6 +260,87 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
     }
   }
 
+  Future<void> _exportBulkNicJson({required bool isEinvoice}) async {
+    final CompanyRecord? company = ref.read(activeCompanyProvider);
+    final InvoiceRepo? repo = ref.read(invoiceRepoProvider);
+    if (company == null || repo == null) {
+      _setStatus('Select an active company first.', isError: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final List<InvoiceRecord> all = await repo.listByCompany(company.id);
+      final String filter = _monthCtrl.text.trim();
+      final List<InvoiceRecord> filtered = filter.isEmpty
+          ? all
+          : all
+                .where(
+                  (InvoiceRecord inv) => inv.invDate
+                      .replaceAll('.', '/')
+                      .endsWith(filter.replaceAll('.', '/')),
+                )
+                .toList(growable: false);
+      if (filtered.isEmpty) {
+        _setStatus('No invoices matched "$filter".', isError: true);
+        return;
+      }
+      final List<InvoiceExportBundle> bundles = <InvoiceExportBundle>[];
+      for (final InvoiceRecord inv in filtered) {
+        bundles.add(
+          InvoiceExportBundle(
+            invoice: inv,
+            items: await repo.getItems(inv.id),
+          ),
+        );
+      }
+      final String jsonText = isEinvoice
+          ? EinvoiceJsonExportService.buildJson(bundles)
+          : EwayBillJsonExportService.buildJson(bundles);
+      final NicValidationResult validation = NicExportValidator.validate(
+        bundles: bundles,
+        exportedJson: jsonText,
+        forEwayBill: !isEinvoice,
+      );
+      if (!mounted) {
+        return;
+      }
+      final bool proceed = await showNicValidationDialog(
+        context,
+        result: validation,
+      );
+      if (!proceed) {
+        return;
+      }
+      final String safeMonth = filter.isEmpty
+          ? 'all'
+          : filter.replaceAll(RegExp(r'[^0-9]'), '-');
+      final String fileName = isEinvoice
+          ? 'einvoice_bulk_$safeMonth.json'
+          : 'ewaybill_bulk_$safeMonth.json';
+      final Uri? saved = await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: utf8.encode(jsonText),
+        mimeType: 'application/json',
+        dialogTitle: isEinvoice
+            ? 'Export Bulk e-Invoice JSON (NIC v1.1)'
+            : 'Export Bulk e-Way Bill JSON (NIC)',
+      );
+      if (saved != null) {
+        _setStatus(
+          isEinvoice
+              ? 'Exported ${filtered.length} invoice(s) to $fileName — upload on einvoice1.gst.gov.in.'
+              : 'Exported ${filtered.length} invoice(s) to $fileName — upload on ewaybillgst.gov.in.',
+        );
+      }
+    } catch (e) {
+      _setStatus('Bulk JSON export failed: $e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   void _setStatus(String message, {bool isError = false}) {
     if (!mounted) {
       return;
@@ -381,10 +468,31 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                 const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _exportGstr,
-                    icon: const Icon(Icons.table_view_outlined),
-                    label: const Text('Export GSTR-1 XLSX'),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _exportGstr,
+                        icon: const Icon(Icons.table_view_outlined),
+                        label: const Text('Export GSTR-1 XLSX'),
+                      ),
+                      if (ref.watch(einvoiceModeProvider))
+                        FilledButton.tonalIcon(
+                          onPressed: _busy
+                              ? null
+                              : () => _exportBulkNicJson(isEinvoice: true),
+                          icon: const Icon(Icons.qr_code_2_outlined),
+                          label: const Text('Export e-Invoice JSON'),
+                        ),
+                      FilledButton.tonalIcon(
+                        onPressed: _busy
+                            ? null
+                            : () => _exportBulkNicJson(isEinvoice: false),
+                        icon: const Icon(Icons.local_shipping_outlined),
+                        label: const Text('Export e-Way Bill JSON'),
+                      ),
+                    ],
                   ),
                 ),
               ],

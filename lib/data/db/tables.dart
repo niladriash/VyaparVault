@@ -11,6 +11,7 @@ abstract final class DbTables {
   static const String products = 'products';
   static const String invoices = 'invoices';
   static const String invoiceItems = 'invoice_items';
+  static const String invoiceEinvoiceMeta = 'invoice_einvoice_meta';
   static const String auditLogs = 'audit_logs';
   static const String syncOutbox = 'sync_outbox';
   static const String blobManifest = 'blob_manifest';
@@ -176,6 +177,18 @@ CREATE TABLE IF NOT EXISTS invoice_items (
   rate_paise INTEGER NOT NULL CHECK (rate_paise >= 0),
   amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
   gst_bps INTEGER CHECK (gst_bps IS NULL OR (gst_bps >= 0 AND gst_bps <= 10000))
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS invoice_einvoice_meta (
+  invoice_id TEXT PRIMARY KEY NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  irn TEXT NOT NULL DEFAULT '',
+  ack_no TEXT NOT NULL DEFAULT '',
+  ack_date TEXT NOT NULL DEFAULT '',
+  signed_qr_code TEXT NOT NULL DEFAULT '',
+  ewb_no TEXT NOT NULL DEFAULT '',
+  ewb_dt TEXT NOT NULL DEFAULT '',
+  ewb_valid_till TEXT NOT NULL DEFAULT '',
+  updated_at_utc INTEGER NOT NULL
 )''',
     '''
 CREATE TABLE IF NOT EXISTS audit_logs (

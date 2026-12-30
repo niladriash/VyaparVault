@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -19,15 +20,25 @@ import '../../../services/dispatch/share_provider.dart';
 import '../../../services/dispatch/whatsapp_service.dart';
 import '../../../services/dispatch/windows_share_provider.dart';
 import '../../../services/dsc/dsc_provider.dart';
+import '../../../services/export/einvoice_json_export_service.dart';
+import '../../../services/export/eway_bill_json_export_service.dart';
+import '../../../services/export/nic_export_validator.dart';
+import '../../../services/export/nic_json_helpers.dart';
+import '../../../services/export/nic_response_importer.dart';
 import '../../../services/pdf/pdf_export_service.dart';
 import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../../services/pdf/pdf_signer_service.dart';
 import '../../workspace/application/workspace_providers.dart';
+import '../application/einvoice_mode_provider.dart';
 import '../application/invoice_copies_provider.dart';
 import '../application/invoice_round_off_provider.dart';
 import '../application/invoice_watermark_provider.dart';
 import 'invoice_builder_screen.dart';
 import 'invoice_preview_screen.dart';
+import 'nic_validation_dialog.dart';
+
+/// Filter for NIC e-Invoice IRN status.
+enum _EinvoiceFilter { all, pending, generated }
 
 /// Supported sort orders for the invoices list.
 enum _InvoiceSort {
@@ -61,6 +72,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   String? _selectedFy;
   String? _selectedDivision;
   InvoiceStatus? _statusFilter;
+  _EinvoiceFilter _einvoiceFilter = _EinvoiceFilter.all;
   _InvoiceSort _sort = _InvoiceSort.dateDesc;
 
   @override
@@ -138,6 +150,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final String q = _searchQuery.trim().toLowerCase();
     final List<InvoiceRecord> filtered = invoices.where((InvoiceRecord inv) {
       if (_statusFilter != null && inv.status != _statusFilter) {
+        return false;
+      }
+      if (_einvoiceFilter == _EinvoiceFilter.pending && inv.hasIrn) {
+        return false;
+      }
+      if (_einvoiceFilter == _EinvoiceFilter.generated && !inv.hasIrn) {
         return false;
       }
       if (_selectedFy != null && _fyOf(inv) != _selectedFy) {
@@ -243,6 +261,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   @override
   Widget build(BuildContext context) {
     final CompanyRecord? company = ref.watch(activeCompanyProvider);
+    final bool einvoiceEnabled = ref.watch(einvoiceModeProvider);
     final AsyncValue<List<InvoiceRecord>> invoicesAsync = ref.watch(
       activeInvoicesProvider,
     );
@@ -260,10 +279,20 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
               Text('Invoices', style: theme.textTheme.headlineSmall),
-              const Spacer(),
+              const SizedBox(width: 12),
+              if (einvoiceEnabled)
+                OutlinedButton.icon(
+                  key: const Key('import_nic_json_btn'),
+                  onPressed: () => _importNicResponse(context, ref, company),
+                  icon: const Icon(Icons.upload_file_outlined, size: 18),
+                  label: const Text('Import Signed JSON'),
+                ),
               FilledButton.icon(
                 onPressed: () => _openBuilder(context, ref, company),
                 icon: const Icon(Icons.add),
@@ -432,6 +461,31 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                             () => _statusFilter = InvoiceStatus.signed,
                           ),
                         ),
+                        if (einvoiceEnabled) ...<Widget>[
+                          ChoiceChip(
+                            key: const Key('einvoice_pending_chip'),
+                            label: const Text('IRN Pending'),
+                            selected: _einvoiceFilter == _EinvoiceFilter.pending,
+                            onSelected: (_) => setState(
+                              () => _einvoiceFilter =
+                                  _einvoiceFilter == _EinvoiceFilter.pending
+                                  ? _EinvoiceFilter.all
+                                  : _EinvoiceFilter.pending,
+                            ),
+                          ),
+                          ChoiceChip(
+                            key: const Key('einvoice_generated_chip'),
+                            label: const Text('IRN Generated'),
+                            selected:
+                                _einvoiceFilter == _EinvoiceFilter.generated,
+                            onSelected: (_) => setState(
+                              () => _einvoiceFilter =
+                                  _einvoiceFilter == _EinvoiceFilter.generated
+                                  ? _EinvoiceFilter.all
+                                  : _EinvoiceFilter.generated,
+                            ),
+                          ),
+                        ],
                         SizedBox(
                           width: 220,
                           child: SwitchListTile(
@@ -473,6 +527,27 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                             title: const Text('Round-Off to ₹1'),
                           ),
                         ),
+                        SizedBox(
+                          width: 220,
+                          child: SwitchListTile(
+                            key: const Key('einvoice_mode_toggle'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: einvoiceEnabled,
+                            onChanged: (bool v) {
+                              ref
+                                  .read(einvoiceModeProvider.notifier)
+                                  .setEnabled(v);
+                              if (!v &&
+                                  _einvoiceFilter != _EinvoiceFilter.all) {
+                                setState(
+                                  () => _einvoiceFilter = _EinvoiceFilter.all,
+                                );
+                              }
+                            },
+                            title: const Text('e-Invoice (>₹5 Cr)'),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -490,7 +565,8 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                               _searchQuery.trim().isNotEmpty ||
                               _selectedFy != null ||
                               _selectedDivision != null ||
-                              _statusFilter != null;
+                              _statusFilter != null ||
+                              _einvoiceFilter != _EinvoiceFilter.all;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: Row(
@@ -515,6 +591,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                         _selectedFy = null;
                                         _selectedDivision = null;
                                         _statusFilter = null;
+                                        _einvoiceFilter = _EinvoiceFilter.all;
                                       });
                                     },
                                     icon: const Icon(
@@ -544,6 +621,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                         _selectedFy = null;
                                         _selectedDivision = null;
                                         _statusFilter = null;
+                                        _einvoiceFilter = _EinvoiceFilter.all;
                                       });
                                     },
                                     icon: const Icon(
@@ -598,6 +676,17 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                           label: Text(inv.status.dbValue),
                                           visualDensity: VisualDensity.compact,
                                         ),
+                                        if (inv.hasIrn)
+                                          Chip(
+                                            avatar: Icon(
+                                              Icons.qr_code_2_outlined,
+                                              size: 14,
+                                              color: colors.primary,
+                                            ),
+                                            label: const Text('IRN'),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                          ),
                                       ],
                                     ),
                                     subtitle: Text(
@@ -667,6 +756,43 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                             company,
                                             duplicateFrom: inv,
                                           ),
+                                        ),
+                                        PopupMenuButton<String>(
+                                          tooltip:
+                                              'Export NIC JSON (e-Invoice / e-Way Bill)',
+                                          icon: const Icon(
+                                            Icons.data_object_outlined,
+                                          ),
+                                          onSelected: (String choice) =>
+                                              _exportNicJson(
+                                                context,
+                                                ref,
+                                                inv,
+                                                choice,
+                                              ),
+                                          itemBuilder: (_) =>
+                                              <PopupMenuEntry<String>>[
+                                                if (einvoiceEnabled)
+                                                  const PopupMenuItem<String>(
+                                                    value: 'einvoice',
+                                                    child: Text(
+                                                      'Export e-Invoice JSON (NIC v1.1)',
+                                                    ),
+                                                  ),
+                                                const PopupMenuItem<String>(
+                                                  value: 'eway',
+                                                  child: Text(
+                                                    'Export e-Way Bill JSON (NIC)',
+                                                  ),
+                                                ),
+                                                if (einvoiceEnabled)
+                                                  const PopupMenuItem<String>(
+                                                    value: 'import_nic',
+                                                    child: Text(
+                                                      'Import NIC Signed JSON',
+                                                    ),
+                                                  ),
+                                              ],
                                         ),
                                         IconButton(
                                           tooltip: isSigned
@@ -1068,6 +1194,153 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       ref.read(dataRevisionProvider.notifier).bump();
       if (context.mounted) {
         _snack(context, 'Draft ${invoice.invNo} deleted.');
+      }
+    }
+  }
+
+  Future<void> _exportNicJson(
+    BuildContext context,
+    WidgetRef ref,
+    InvoiceRecord invoice,
+    String choice,
+  ) async {
+    if (choice == 'import_nic') {
+      final CompanyRecord? company = ref.read(activeCompanyProvider);
+      if (company != null) {
+        await _importNicResponse(
+          context,
+          ref,
+          company,
+          targetInvoice: invoice,
+        );
+      }
+      return;
+    }
+    final InvoiceRepo? repo = ref.read(invoiceRepoProvider);
+    if (repo == null) {
+      return;
+    }
+    try {
+      final List<InvoiceItemRecord> items = await repo.getItems(invoice.id);
+      final List<InvoiceExportBundle> bundles = <InvoiceExportBundle>[
+        InvoiceExportBundle(invoice: invoice, items: items),
+      ];
+      final bool isEinv = choice == 'einvoice';
+      final String jsonText = isEinv
+          ? EinvoiceJsonExportService.buildJson(bundles)
+          : EwayBillJsonExportService.buildJson(bundles);
+      final NicValidationResult validation = NicExportValidator.validate(
+        bundles: bundles,
+        exportedJson: jsonText,
+        forEwayBill: !isEinv,
+      );
+      if (!context.mounted) {
+        return;
+      }
+      final bool proceed = await showNicValidationDialog(
+        context,
+        result: validation,
+      );
+      if (!proceed || !context.mounted) {
+        return;
+      }
+      final String stem = Validators.sanitizeInvoiceFilename(invoice.invNo);
+      final String fileName = isEinv
+          ? '${stem}_einvoice.json'
+          : '${stem}_ewaybill.json';
+      final Uri? saved = await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: utf8.encode(jsonText),
+        mimeType: 'application/json',
+        dialogTitle: isEinv
+            ? 'Export NIC e-Invoice JSON (v1.1)'
+            : 'Export NIC e-Way Bill JSON',
+      );
+      if (saved != null && context.mounted) {
+        _snack(
+          context,
+          isEinv
+              ? 'Saved $fileName (upload at einvoice1.gst.gov.in).'
+              : 'Saved $fileName (upload at ewaybillgst.gov.in).',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        _snack(context, 'JSON export failed: $e');
+      }
+    }
+  }
+
+  Future<void> _importNicResponse(
+    BuildContext context,
+    WidgetRef ref,
+    CompanyRecord company, {
+    InvoiceRecord? targetInvoice,
+  }) async {
+    final InvoiceRepo? repo = ref.read(invoiceRepoProvider);
+    if (repo == null) {
+      return;
+    }
+    try {
+      final PlatformFile? file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const <String>['json'],
+        dialogTitle: 'Select NIC Portal Signed JSON Response',
+      );
+      if (file == null || file.path == null || file.path!.isEmpty) {
+        return;
+      }
+      final String raw = await File(file.path!).readAsString();
+      final List<NicSignedResponse> responses =
+          NicResponseImporter.parseResponses(raw);
+      if (responses.isEmpty) {
+        if (context.mounted) {
+          _snack(context, 'No IRN or e-Way Bill records found in JSON file.');
+        }
+        return;
+      }
+      final List<InvoiceRecord> allInvoices = await repo.listByCompany(
+        company.id,
+      );
+      int matched = 0;
+      for (final NicSignedResponse r in responses) {
+        InvoiceRecord? inv = targetInvoice;
+        if (inv == null && r.docNo.isNotEmpty) {
+          final String normTarget = NicJsonHelpers.normalizeDocNo(r.docNo);
+          for (final InvoiceRecord candidate in allInvoices) {
+            if (candidate.invNo.trim().toUpperCase() == r.docNo.toUpperCase() ||
+                NicJsonHelpers.normalizeDocNo(candidate.invNo) == normTarget) {
+              inv = candidate;
+              break;
+            }
+          }
+        }
+        if (inv != null) {
+          await repo.upsertEinvoiceMeta(
+            invoiceId: inv.id,
+            irn: r.irn,
+            ackNo: r.ackNo,
+            ackDate: r.ackDate,
+            signedQrCode: r.signedQrCode,
+            ewbNo: r.ewbNo,
+            ewbDt: r.ewbDt,
+            ewbValidTill: r.ewbValidTill,
+          );
+          matched++;
+        }
+      }
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (context.mounted) {
+        _snack(
+          context,
+          matched > 0
+              ? 'Imported NIC signed metadata for $matched invoice(s).'
+              : 'Parsed ${responses.length} record(s), but no matching invoice no. found.',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        _snack(context, 'Import failed: $e');
       }
     }
   }

@@ -34,6 +34,7 @@ VyaparVault is a privacy-first, desktop GST Tax Invoice application built with *
   - **Encrypted Backups & Restore:** AES-256-GCM + PBKDF2-HMAC-SHA256 `.gstbak` export and one-click verified restore (saves a safety snapshot before swapping the DB atomically).
   - **Official Company Letterhead (Modern & Professional):** Rich-text editor (bold, italic, underline, headings, lists), `Pick Party` autofill, unselectable watermark, multi-page pagination, unsigned download for manual sign/stamp, or optional eMudhra USB DSC signing.
   - **GSTR-1 Export:** Monthly `B2B` and `HSN` summary `.xlsx` workbook generation.
+  - **Free Offline NIC e-Invoice (`v1.1`) & e-Way Bill JSON:** Single and bulk export for manual government portal upload (`einvoice1.gst.gov.in` & `ewaybillgst.gov.in`) with zero paid GSP APIs, schema-checked pre-export validator, exact decimal serialization, and 1-click **Import Signed JSON** stored in an immutable overlay table (`invoice_einvoice_meta`). Renders a `94pt` vector QR code (`Digitally Signed by NIC-IRP` + `AckDt`) on PDFs. Gated behind an optional **`e-Invoice (>₹5 Cr)`** toggle (default OFF; e-Way Bill stays always accessible).
 - **Zero-Knowledge Google Sign-In, Recovery & Multi-Device Cloud Sync (Opt-In)**
   - **Guest (Offline) Mode:** No Google account required — run 100% offline with local encrypted SQLite.
   - **Google Sign-Up / Link (OAuth 2.0 + PKCE):** Windows RFC 8252 loopback flow storing tokens exclusively in Windows Credential Manager (`flutter_secure_storage`) with least-privilege `drive.appdata` scope (hidden app-private folder only — cannot read personal Drive files).
@@ -112,7 +113,7 @@ lib/
 │   ├── dsc/                      # DscProvider, WindowsDscProvider, UnsupportedDscProvider
 │   ├── pdf/                      # PdfInvoiceBuilder, PdfExportService, PdfSignerService
 │   ├── dispatch/                 # EmailService, ShareProvider, WindowsShareProvider, WhatsAppService
-│   ├── export/                   # BackupService (.gstbak), GstrExportService (.xlsx)
+│   ├── export/                   # BackupService (.gstbak), GstrExportService (.xlsx), NIC e-Invoice/e-Way Bill JSON, Validator & Importer
 │   ├── google/                   # GoogleOAuthClient, WindowsGoogleOAuthService (PKCE loopback)
 │   └── sync/                     # CloudSyncProvider, SyncCrypto, SyncEngine, Google Drive, WebDAV, S3/R2
 └── features/
@@ -195,7 +196,7 @@ flutter build windows --release --obfuscate --split-debug-info=build/symbols/win
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
 ```
 
-The installer outputs to `dist\windows\VyaparVaultSetup_v1.6.0_x64.exe`.
+The installer outputs to `dist\windows\VyaparVaultSetup_v1.7.0_x64.exe`.
 
 > **Note:** On uninstall, encrypted databases and signed PDF artifacts are intentionally preserved so financial records are never accidentally deleted.
 

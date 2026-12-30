@@ -118,6 +118,9 @@ final class InvoiceRecord {
     this.ackNo = '',
     this.ackDate = '',
     this.signedQrCode = '',
+    this.ewbNo = '',
+    this.ewbDt = '',
+    this.ewbValidTill = '',
     this.status = InvoiceStatus.draft,
     this.signedPdfPath,
     this.signedPdfSha256,
@@ -166,7 +169,75 @@ final class InvoiceRecord {
   final String ackNo;
   final String ackDate;
   final String signedQrCode;
+  final String ewbNo;
+  final String ewbDt;
+  final String ewbValidTill;
   final InvoiceStatus status;
+
+  /// Returns `true` once a NIC-IRP IRN has been attached to this invoice.
+  bool get hasIrn => irn.trim().isNotEmpty;
+
+  /// Returns a copy with overlaid NIC-IRP e-Invoice / e-Way Bill metadata
+  /// (never alters financial fields or `status`).
+  InvoiceRecord copyWithEinvoice({
+    String? irn,
+    String? ackNo,
+    String? ackDate,
+    String? signedQrCode,
+    String? ewbNo,
+    String? ewbDt,
+    String? ewbValidTill,
+  }) => InvoiceRecord(
+    id: id,
+    updatedAtUtc: updatedAtUtc,
+    syncVersion: syncVersion,
+    originDeviceId: originDeviceId,
+    deletedAtUtc: deletedAtUtc,
+    companyId: companyId,
+    invNo: invNo,
+    invDate: invDate,
+    challanNo: challanNo,
+    challanDate: challanDate,
+    vehicleNo: vehicleNo,
+    supplyDt: supplyDt,
+    placeOfSupply: placeOfSupply,
+    receiverId: receiverId,
+    receiverSnapshotJson: receiverSnapshotJson,
+    consigneeId: consigneeId,
+    consigneeSnapshotJson: consigneeSnapshotJson,
+    sellerSnapshotJson: sellerSnapshotJson,
+    grossPaise: grossPaise,
+    fwdMode: fwdMode,
+    fwdRatePaise: fwdRatePaise,
+    fwdTotalPaise: fwdTotalPaise,
+    frtPaise: frtPaise,
+    taxablePaise: taxablePaise,
+    taxType: taxType,
+    gstBps: gstBps,
+    cgstPaise: cgstPaise,
+    sgstPaise: sgstPaise,
+    igstPaise: igstPaise,
+    netPaise: netPaise,
+    packingNote: packingNote,
+    enclosures: enclosures,
+    paymentTerms: paymentTerms,
+    referenceNoDate: referenceNoDate,
+    dispatchedThrough: dispatchedThrough,
+    destination: destination,
+    deliveryTerms: deliveryTerms,
+    irn: irn ?? this.irn,
+    ackNo: ackNo ?? this.ackNo,
+    ackDate: ackDate ?? this.ackDate,
+    signedQrCode: signedQrCode ?? this.signedQrCode,
+    ewbNo: ewbNo ?? this.ewbNo,
+    ewbDt: ewbDt ?? this.ewbDt,
+    ewbValidTill: ewbValidTill ?? this.ewbValidTill,
+    status: status,
+    signedPdfPath: signedPdfPath,
+    signedPdfSha256: signedPdfSha256,
+    signedAtUtc: signedAtUtc,
+    signerCn: signerCn,
+  );
   final String? signedPdfPath;
   final String? signedPdfSha256;
   final int? signedAtUtc;
@@ -214,6 +285,9 @@ final class InvoiceRecord {
     'ack_no': ackNo,
     'ack_date': ackDate,
     'signed_qr_code': signedQrCode,
+    'ewb_no': ewbNo,
+    'ewb_dt': ewbDt,
+    'ewb_valid_till': ewbValidTill,
     'status': status.dbValue,
     'signed_pdf_path': signedPdfPath,
     'signed_pdf_sha256': signedPdfSha256,

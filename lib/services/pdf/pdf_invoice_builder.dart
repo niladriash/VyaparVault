@@ -369,9 +369,12 @@ abstract final class PdfInvoiceBuilder {
         invoice.irn.trim().isNotEmpty ||
         invoice.ackNo.trim().isNotEmpty ||
         invoice.ackDate.trim().isNotEmpty ||
-        invoice.signedQrCode.trim().isNotEmpty;
+        invoice.signedQrCode.trim().isNotEmpty ||
+        invoice.ewbNo.trim().isNotEmpty;
     final bool hasQr = invoice.signedQrCode.trim().isNotEmpty;
-    final double eInvH = hasEInvoice ? (hasQr ? 68.0 : 40.0) : 0.0;
+    // 94pt QR inside a 108pt header strip so ~760-char NIC SignedQRCode JWTs
+    // scan cleanly on phones and handheld scanners.
+    final double eInvH = hasEInvoice ? (hasQr ? 108.0 : 48.0) : 0.0;
 
     final double eInvY = 0;
     final double band1Y = eInvH;
@@ -422,23 +425,25 @@ abstract final class PdfInvoiceBuilder {
         brush: tintBrush,
         bounds: Rect.fromLTWH(0.5, eInvY + 3.0, w - 1, eInvH - 3.5),
       );
-      final double qrSize = hasQr ? (eInvH - 10.0) : 0.0;
+      final double qrSize = hasQr ? 94.0 : 0.0;
       final double textW = hasQr ? (w - qrSize - (_pad * 3)) : (w - (_pad * 2));
       g.drawString(
-        'e-INVOICE',
+        invoice.irn.trim().isNotEmpty
+            ? 'e-INVOICE  •  Digitally Signed by NIC-IRP'
+            : 'e-INVOICE',
         fonts.section,
         brush: blackBrush,
-        bounds: Rect.fromLTWH(_pad, eInvY + 7, textW, 10),
+        bounds: Rect.fromLTWH(_pad, eInvY + 8, textW, 11),
       );
-      double ey = eInvY + 19;
+      double ey = eInvY + 23;
       if (invoice.irn.trim().isNotEmpty) {
         g.drawString(
           'IRN: ${invoice.irn.trim()}',
           fonts.smallBold,
           brush: blackBrush,
-          bounds: Rect.fromLTWH(_pad, ey, textW, 20),
+          bounds: Rect.fromLTWH(_pad, ey, textW, 24),
         );
-        ey += hasQr ? 20 : 10;
+        ey += hasQr ? 24 : 12;
       }
       final String ackLine = <String>[
         if (invoice.ackNo.trim().isNotEmpty) 'Ack No.: ${invoice.ackNo.trim()}',
@@ -450,16 +455,37 @@ abstract final class PdfInvoiceBuilder {
           ackLine,
           fonts.small,
           brush: darkBrush,
-          bounds: Rect.fromLTWH(_pad, ey, textW, 12),
+          bounds: Rect.fromLTWH(_pad, ey, textW, 13),
+        );
+        ey += 14;
+      }
+      if (invoice.ewbNo.trim().isNotEmpty) {
+        final String ewbLine = <String>[
+          'e-Way Bill No.: ${invoice.ewbNo.trim()}',
+          if (invoice.ewbDt.trim().isNotEmpty) 'Dt: ${invoice.ewbDt.trim()}',
+          if (invoice.ewbValidTill.trim().isNotEmpty)
+            'Valid Till: ${invoice.ewbValidTill.trim()}',
+        ].join('  |  ');
+        g.drawString(
+          ewbLine,
+          fonts.smallBold,
+          brush: darkBrush,
+          bounds: Rect.fromLTWH(_pad, ey, textW, 13),
         );
       }
       if (hasQr) {
+        final double qrX = w - qrSize - _pad;
+        final double qrY = eInvY + 7.0;
         _drawVectorQrCode(
           g: g,
           data: invoice.signedQrCode.trim(),
-          bounds: Rect.fromLTWH(w - qrSize - _pad, eInvY + 6.0, qrSize, qrSize),
+          bounds: Rect.fromLTWH(qrX, qrY, qrSize, qrSize),
           blackBrush: blackBrush,
           whiteBrush: whiteBrush,
+        );
+        g.drawRectangle(
+          pen: hairPen,
+          bounds: Rect.fromLTWH(qrX, qrY, qrSize, qrSize),
         );
       }
       g.drawLine(rulePen, Offset(0, band1Y), Offset(w, band1Y));

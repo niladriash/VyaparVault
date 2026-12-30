@@ -2,6 +2,28 @@
 
 All notable changes to **VyaparVault** are documented here. Release notes in GitHub Releases and the in-app **Software Updates** dialog are pulled directly from this file.
 
+## [1.7.0] - 2026-12-31
+
+### Highlights
+- **Free Offline NIC e-Invoice (`v1.1`) & e-Way Bill JSON Workflow (₹0 Cost):**
+  - Export single or bulk **e-Invoice JSON** (`einvoice1.gst.gov.in`) and **e-Way Bill JSON** (`ewaybillgst.gov.in`) with zero paid GSP APIs and zero floating-point math (`ExactJsonNumber` straight from `int` paise/`Decimal`).
+  - **Pre-Export Validator Dialog:** Catches blocking errors and warnings before saving — GSTIN state-code match (except `96` SEZ/export), HSN/SAC digit rules, `Doc Date ≤ today`, max `1000` items, `≤ 2 MB` payload, and e-Way Bill Part-A/Road/Rail/Air/Ship/distance checks.
+  - **1-Click Import NIC Signed JSON:** Imports `AckNo`, `AckDt` (`DD/MM/YYYY`), `Irn`, `SignedQRCode`, and optional `EwbNo` / `EwbDt` / `EwbValidTill` directly into a dedicated `invoice_einvoice_meta` overlay table — **never** weakens `SIGNED` invoice immutability triggers.
+- **Optional `e-Invoice (>₹5 Cr)` UI Toggle:** Persistent switch on **Invoices** (default **OFF**) keeps `< ₹5 Cr` businesses uncluttered by hiding IRN import, filters, and e-Invoice export actions while keeping **e-Way Bill JSON** export always accessible (applies over ₹50,000) and preserving QR rendering on existing e-Invoices.
+- **Larger Scannable QR Code on PDF:** Upgraded the vector QR box to `94pt` for reliable scanning of `~760`-character NIC `SignedQRCode` JWTs, with **`Digitally Signed by NIC-IRP`**, `AckDt`, and optional e-Way Bill details.
+
+### Fixed
+- **5 NIC e-Invoice Schema (`v1.1`) Bugs:**
+  - `AssAmt` vs `TotAmt` mismatch when `FWD`/`FRT > 0` (emitted as separate taxable charge line / `OthChrg` so `TotItemVal` balances exactly).
+  - `DocDtls.No` normalized to uppercase, max 16 chars, matching `^([A-Z1-9]{1}[A-Z0-9/-]{0,15})$`.
+  - `Pin` validated to `100000–999999` (never emits `0`; omits optional missing `BuyerDtls.Pin`; warns on missing Seller/Ship PIN).
+  - Enforced `minLength: 3` on `LglNm`, `Addr1`, `Addr2`, `Loc`, `PrdDesc`, and `Unit` (removed `'-'` fallback; omits short `Addr2`).
+  - Normalized `UQC` units against NIC Master Codes (`KG → KGS`, fallback `OTH`).
+- **Home Dashboard Quick Actions:** Corrected shifted tab indices and added quick chips for **Letters** and **How to Use**.
+
+### Improved
+- Updated the in-app **User Guide** with the step-by-step free portal flow (`Validate → Export JSON → Portal Bulk Upload → Download Signed JSON → Import Back → Print`).
+
 ## [1.6.0] - 2026-12-30
 
 ### Highlights

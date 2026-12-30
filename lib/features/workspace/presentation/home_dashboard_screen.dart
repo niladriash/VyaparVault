@@ -11,6 +11,7 @@ import '../../../data/models/product_record.dart';
 import '../../../data/repositories/invoice_repo.dart';
 import '../../../services/pdf/pdf_export_service.dart';
 import '../../invoices/presentation/invoice_builder_screen.dart';
+import '../../settings/presentation/user_guide_screen.dart';
 import '../application/workspace_providers.dart';
 
 /// Executive Home dashboard showing active company summary, KPI totals,
@@ -114,7 +115,7 @@ class HomeDashboardScreen extends ConsumerWidget {
           },
         ),
         const SizedBox(height: 20),
-        _buildQuickActionsCard(theme, colors),
+        _buildQuickActionsCard(context, theme, colors),
         const SizedBox(height: 20),
         if (parties.isEmpty || products.isEmpty || invoices.isEmpty)
           Padding(
@@ -269,7 +270,11 @@ class HomeDashboardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildQuickActionsCard(ThemeData theme, ColorScheme colors) {
+  Widget _buildQuickActionsCard(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme colors,
+  ) {
     return Wrap(
       spacing: 10,
       runSpacing: 10,
@@ -290,14 +295,28 @@ class HomeDashboardScreen extends ConsumerWidget {
           onPressed: () => onNavigate(4),
         ),
         ActionChip(
+          avatar: Icon(Icons.mail_outline, color: colors.primary),
+          label: const Text('Letters'),
+          onPressed: () => onNavigate(5),
+        ),
+        ActionChip(
           avatar: Icon(Icons.table_view_outlined, color: colors.primary),
           label: const Text('Backup & GSTR-1'),
-          onPressed: () => onNavigate(5),
+          onPressed: () => onNavigate(6),
         ),
         ActionChip(
           avatar: Icon(Icons.cloud_sync_outlined, color: colors.primary),
           label: const Text('Cloud Sync'),
-          onPressed: () => onNavigate(6),
+          onPressed: () => onNavigate(7),
+        ),
+        ActionChip(
+          avatar: Icon(Icons.menu_book_outlined, color: colors.primary),
+          label: const Text('How to Use'),
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const UserGuideScreen()),
+            );
+          },
         ),
       ],
     );
