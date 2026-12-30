@@ -31,7 +31,8 @@ VyaparVault is a privacy-first, desktop GST Tax Invoice application built with *
 - **In-App Dispatch, Backups & GSTR-1 Export**
   - **Email:** Direct TLS SMTP (`mailer`, `allowInsecure: false`, `ignoreBadCertificate: false`) with App Passwords stored exclusively in Windows Credential Manager (`flutter_secure_storage`).
   - **WhatsApp:** Stages the PDF via native Windows `CF_HDROP` clipboard drop and launches `https://wa.me/91<phone>?text=...` for one-paste sharing.
-  - **Encrypted Backups:** AES-256-GCM + PBKDF2-HMAC-SHA256 `.gstbak` export/restore with pre-restore SHA-256 integrity verification and atomic temp-file swap.
+  - **Encrypted Backups & Restore:** AES-256-GCM + PBKDF2-HMAC-SHA256 `.gstbak` export and one-click verified restore (saves a safety snapshot before swapping the DB atomically).
+  - **Official Company Letterhead (Modern & Professional):** Rich-text editor (bold, italic, underline, headings, lists), `Pick Party` autofill, unselectable watermark, multi-page pagination, unsigned download for manual sign/stamp, or optional eMudhra USB DSC signing.
   - **GSTR-1 Export:** Monthly `B2B` and `HSN` summary `.xlsx` workbook generation.
 - **Zero-Knowledge Multi-Device Cloud Sync (Opt-In)**
   - Pluggable `CloudSyncProvider` adapters (`WebDAV / Nextcloud`, `S3 / Cloudflare R2`, `Offline Only`).
@@ -189,7 +190,7 @@ flutter build windows --release --obfuscate --split-debug-info=build/symbols/win
 "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
 ```
 
-The installer outputs to `dist\windows\VyaparVaultSetup_v1.3.2_x64.exe`.
+The installer outputs to `dist\windows\VyaparVaultSetup_v1.4.0_x64.exe`.
 
 > **Note:** On uninstall, encrypted databases and signed PDF artifacts are intentionally preserved so financial records are never accidentally deleted.
 

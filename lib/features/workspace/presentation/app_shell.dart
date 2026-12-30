@@ -6,6 +6,7 @@ import '../../../data/models/company_record.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../companies/presentation/companies_screen.dart';
 import '../../invoices/presentation/invoices_screen.dart';
+import '../../letters/presentation/letters_screen.dart';
 import '../../parties/presentation/parties_screen.dart';
 import '../../products/presentation/products_screen.dart';
 import '../../settings/presentation/backup_export_screen.dart';
@@ -150,6 +151,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                 label: Text('Products'),
               ),
               NavigationRailDestination(
+                icon: Icon(Icons.mail_outline),
+                selectedIcon: Icon(Icons.mail),
+                label: Text('Letters'),
+              ),
+              NavigationRailDestination(
                 icon: Icon(Icons.backup_outlined),
                 selectedIcon: Icon(Icons.backup),
                 label: Text('Backup'),
@@ -171,8 +177,9 @@ class _AppShellState extends ConsumerState<AppShell> {
               2 => const CompaniesScreen(),
               3 => const PartiesScreen(),
               4 => const ProductsScreen(),
-              5 => const BackupExportScreen(),
-              6 => const SyncSettingsScreen(),
+              5 => const LettersScreen(),
+              6 => const BackupExportScreen(),
+              7 => const SyncSettingsScreen(),
               _ => const SizedBox.shrink(),
             },
           ),

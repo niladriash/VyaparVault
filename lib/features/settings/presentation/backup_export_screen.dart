@@ -6,14 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../data/db/data_directory_migrator.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/repositories/invoice_repo.dart';
 import '../../../services/export/backup_service.dart';
 import '../../../services/export/gstr_export_service.dart';
+import '../../auth/application/auth_controller.dart';
 import '../../workspace/application/workspace_providers.dart';
 
-/// Backup (`.gstbak` AES-256-GCM) and Monthly GSTR-1 (`.xlsx`) export screen.
+/// Backup (`.gstbak` AES-256-GCM export & restore) and Monthly GSTR-1
+/// (`.xlsx`) export screen.
 class BackupExportScreen extends ConsumerStatefulWidget {
   /// Creates a [BackupExportScreen].
   const BackupExportScreen({super.key});
@@ -24,6 +27,7 @@ class BackupExportScreen extends ConsumerStatefulWidget {
 
 class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
   final TextEditingController _passphraseCtrl = TextEditingController();
+  final TextEditingController _restorePassphraseCtrl = TextEditingController();
   final TextEditingController _monthCtrl = TextEditingController(
     text:
         '${DateTime.now().month.toString().padLeft(2, '0')}/${DateTime.now().year}',
@@ -35,6 +39,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
   @override
   void dispose() {
     _passphraseCtrl.dispose();
+    _restorePassphraseCtrl.dispose();
     _monthCtrl.dispose();
     super.dispose();
   }
@@ -51,7 +56,9 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
     setState(() => _busy = true);
     try {
       final Directory support = await getApplicationSupportDirectory();
-      final File dbFile = File(p.join(support.path, 'gst_billing.db'));
+      final File dbFile = File(
+        p.join(support.path, DataDirectoryMigrator.dbFileName),
+      );
       if (!dbFile.existsSync()) {
         _setStatus('Database file not found yet.', isError: true);
         return;
@@ -72,6 +79,123 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
       }
     } catch (e) {
       _setStatus('Backup export failed: $e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _restoreBackup() async {
+    final String passphrase = _restorePassphraseCtrl.text;
+    if (passphrase.length < BackupService.minPassphraseLength) {
+      _setStatus(
+        'Enter the backup passphrase (min ${BackupService.minPassphraseLength} characters).',
+        isError: true,
+      );
+      return;
+    }
+
+    final PlatformFile? picked = await FilePicker.pickFile(
+      dialogTitle: 'Select Encrypted Backup (.gstbak)',
+      type: FileType.custom,
+      allowedExtensions: const <String>['gstbak'],
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    final String? pickedPath = picked.path;
+    if (pickedPath == null || pickedPath.isEmpty) {
+      _setStatus('Could not access selected backup file.', isError: true);
+      return;
+    }
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Restore Encrypted Backup?'),
+        content: const Text(
+          'Your current database will be backed up first inside '
+          'pre_upgrade_backups/ before restoring.\n\n'
+          'After verification and restore, VyaparVault will lock so you can '
+          'unlock cleanly with the restored database.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Verify & Restore'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final BackupService service = BackupService();
+      // 1. Decrypt and verify SHA-256 BEFORE touching the live database.
+      final verifiedBytes = await service.decryptAndVerify(
+        backupBytes: await File(pickedPath).readAsBytes(),
+        passphrase: passphrase,
+      );
+
+      final Directory support = await getApplicationSupportDirectory();
+      final File targetDb = File(
+        p.join(support.path, DataDirectoryMigrator.dbFileName),
+      );
+
+      // 2. Keep a safety copy of the current DB before replacing it.
+      if (targetDb.existsSync()) {
+        await DataDirectoryMigrator.backupBeforeUpgradeIfNeeded(
+          dbFile: targetDb,
+          appVersion: 'pre_restore_${DateTime.now().millisecondsSinceEpoch}',
+          maxSnapshots: 5,
+        );
+      }
+
+      // 3. Close active SQLite handle cleanly before atomic swap on Windows.
+      final db = ref.read(appDatabaseProvider).value;
+      if (db != null) {
+        await db.close();
+      }
+      ref.invalidate(appDatabaseProvider);
+
+      // 4. Write verified DB atomically and remove stale WAL/SHM sidecars.
+      await targetDb.parent.create(recursive: true);
+      final File tempFile = File('${targetDb.path}.restore_tmp');
+      await tempFile.writeAsBytes(verifiedBytes, flush: true);
+      await tempFile.rename(targetDb.path);
+      for (final String sidecar in <String>[
+        '${targetDb.path}-wal',
+        '${targetDb.path}-shm',
+      ]) {
+        final File f = File(sidecar);
+        if (f.existsSync()) {
+          await f.delete();
+        }
+      }
+
+      _restorePassphraseCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Backup verified & restored. Unlock workspace to load restored data.',
+            ),
+          ),
+        );
+        ref.read(authControllerProvider.notifier).lock();
+      }
+    } on BackupIntegrityException catch (e) {
+      _setStatus(e.message, isError: true);
+    } catch (e) {
+      _setStatus('Restore failed: $e', isError: true);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -148,7 +272,7 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: <Widget>[
-        Text('Backup & GSTR-1 Export', style: theme.textTheme.headlineSmall),
+        Text('Backup, Restore & GSTR-1 Export', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 16),
         Card(
           child: Padding(
@@ -184,6 +308,48 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
                     onPressed: _busy ? null : _exportBackup,
                     icon: const Icon(Icons.backup_outlined),
                     label: const Text('Export Encrypted Backup'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Restore from Backup (.gstbak)',
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Verifies AES-256-GCM authentication and SHA-256 checksum '
+                  'before swapping the database. Automatically keeps a safety '
+                  'copy of your current database in pre_upgrade_backups/.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _restorePassphraseCtrl,
+                  obscureText: true,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(
+                    labelText: 'Backup Passphrase to Restore',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _restoreBackup,
+                    icon: const Icon(Icons.restore_outlined),
+                    label: const Text('Select & Restore Backup'),
                   ),
                 ),
               ],
