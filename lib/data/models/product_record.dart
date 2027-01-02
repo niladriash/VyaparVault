@@ -1,5 +1,6 @@
 /// Immutable product catalog entry storing monetary defaults in integer paise.
 final class ProductRecord {
+  /// Creates a [ProductRecord].
   const ProductRecord({
     required this.id,
     required this.updatedAtUtc,
@@ -32,12 +33,23 @@ final class ProductRecord {
     final String s = specs.trim();
     return s.isEmpty ? shortName : '$shortName - ($s)';
   }
+
+  /// Harmonized System of Nomenclature (HSN) or SAC code.
   final String hsnCode;
+
+  /// Default unit of measurement (e.g., `'NOS'`, `'KG'`).
   final String defaultUnit;
+
+  /// Default unit rate stored in integer paise.
   final int defaultRatePaise;
+
+  /// Default GST rate in basis points (`1800` = `18%`).
   final int defaultGstBps;
+
+  /// Default forwarding charge per unit in integer paise.
   final int defaultFwdPaise;
 
+  /// Serializes this product record for sync outbox payloads.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'updated_at_utc': updatedAtUtc,

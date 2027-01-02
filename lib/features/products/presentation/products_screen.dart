@@ -234,6 +234,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     }
     final ProductRepo? repo = ref.read(productRepoProvider);
     if (repo != null) {
+      // Soft-delete preserves references from historical invoices.
       await repo.softDelete(product.id);
       ref.read(dataRevisionProvider.notifier).bump();
     }

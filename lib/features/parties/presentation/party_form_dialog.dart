@@ -21,8 +21,13 @@ class PartyFormDialog extends ConsumerStatefulWidget {
     super.key,
   });
 
+  /// Currently selected seller company used as the default owner scope.
   final CompanyRecord activeCompany;
+
+  /// Existing receiver-capable parties offered as default billing links.
   final List<PartyRecord> receiverCandidates;
+
+  /// Record being edited, or `null` when creating a new party.
   final PartyRecord? existing;
 
   @override
@@ -91,7 +96,9 @@ class _PartyFormDialogState extends ConsumerState<PartyFormDialog> {
     setState(() => _saving = true);
     final IndianState stateInfo =
         IndianStates.byCode(_stateCode) ?? IndianStates.active.first;
+    // Shared parties use a null companyId so every company can reuse them.
     final String? scopedCompanyId = _isShared ? null : widget.activeCompany.id;
+    // Receivers are billed directly and cannot link to a separate default receiver.
     final String? linkedReceiver = _role == PartyRole.receiver
         ? null
         : _defaultReceiverId;

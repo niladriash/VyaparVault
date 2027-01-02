@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gst_billing_suite/core/theme/app_theme.dart';
@@ -146,6 +147,28 @@ void main() {
     expect(find.text(signed.invNo), findsOneWidget);
     expect(find.text('DRAFT'), findsOneWidget);
     expect(find.text('SIGNED'), findsOneWidget);
+
+    // 1-click copy invoice number copies to clipboard and shows snackbar.
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(find.text(draft.invNo));
+    await tester.pumpAndSettle();
+    expect(copiedText, draft.invNo);
+    expect(find.text('Copied ${draft.invNo}'), findsOneWidget);
 
     // Unsigned download available on DRAFT; DSC signing clearly optional.
     expect(find.byTooltip('Download PDF (Unsigned)'), findsOneWidget);

@@ -893,6 +893,9 @@ void main() {
       docWithout.dispose();
       expect(textWithout, isNot(contains('e-INVOICE')));
       expect(textWithout, isNot(contains('IRN:')));
+      // Empty PO hides PO NO. and PO DATE columns.
+      expect(textWithout, isNot(contains('PO NO.')));
+      expect(textWithout, isNot(contains('PO DATE')));
 
       // With e-Invoice fields: strip & vector QR render cleanly.
       final InvoiceRecord withFields = InvoiceRecord(
@@ -938,6 +941,36 @@ void main() {
       expect(textWith, contains('26/12/2026'));
       // Vector QR draws dark rectangles without embedding a raster image.
       expect(withEInv.bytes.length, greaterThan(withoutEInv.bytes.length));
+
+      // Single PO NO. hides PO DATE; multiline description formats as "Name - (Specs)".
+      final BuiltInvoicePdf poOnly = await PdfInvoiceBuilder.build(
+        invoice: base,
+        items: const <InvoiceItemRecord>[
+          InvoiceItemRecord(
+            id: 'pd-1',
+            updatedAtUtc: 1,
+            syncVersion: 1,
+            originDeviceId: 'dev-1',
+            invoiceId: 'inv-g4',
+            slNo: 1,
+            orderNoDate: 'PO-9988',
+            description: 'Brake Block\nIRS Drawing A',
+            hsnCode: '8607',
+            qtyDecimal: '5',
+            unit: 'NOS',
+            ratePaise: 10000,
+            amountPaise: 50000,
+          ),
+        ],
+        includeWatermark: false,
+      );
+      final PdfDocument docPoOnly = PdfDocument(inputBytes: poOnly.bytes);
+      final String textPoOnly = PdfTextExtractor(docPoOnly).extractText();
+      docPoOnly.dispose();
+      expect(textPoOnly, contains('PO NO.'));
+      expect(textPoOnly, contains('PO-9988'));
+      expect(textPoOnly, isNot(contains('PO DATE')));
+      expect(textPoOnly, contains('Brake Block - (IRS Drawing A)'));
     },
   );
 }

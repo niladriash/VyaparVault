@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,6 +91,23 @@ class CompaniesScreen extends ConsumerWidget {
                                     .select(company.id),
                                 child: const Text('Set Active'),
                               ),
+                            if (company.gstin.trim().isNotEmpty)
+                              IconButton(
+                                tooltip: 'Copy GSTIN',
+                                icon: const Icon(Icons.copy_outlined),
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: company.gstin.trim()),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('GSTIN copied.'),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
                             IconButton(
                               tooltip: 'Edit company',
                               icon: const Icon(Icons.edit_outlined),
@@ -153,6 +171,7 @@ class CompaniesScreen extends ConsumerWidget {
     final CompanyRepo? repo = ref.read(companyRepoProvider);
     if (repo != null) {
       await repo.softDelete(company.id);
+      // Purge the matching SMTP secret from secure storage along with the row.
       await ref.read(smtpSecretStoreProvider).deletePassword(company.id);
       ref.read(dataRevisionProvider.notifier).bump();
     }

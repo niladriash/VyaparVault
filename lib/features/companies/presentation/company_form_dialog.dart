@@ -18,6 +18,7 @@ class CompanyFormDialog extends ConsumerStatefulWidget {
   /// Creates a [CompanyFormDialog]. Pass [existing] to edit.
   const CompanyFormDialog({this.existing, super.key});
 
+  /// Record being edited, or `null` when creating a new company.
   final CompanyRecord? existing;
 
   @override
@@ -193,6 +194,7 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
             defaultEnclosures: _enclosuresCtrl.text.trim(),
             invPrefix: _prefixCtrl.text.trim(),
             deviceSeriesTag: _seriesTagCtrl.text.trim(),
+            // Preserve the live sequence counter so editing never resets numbering.
             nextSeq: existing.nextSeq,
             currentFy: _fyCtrl.text.trim(),
             smtpHost: _smtpHostCtrl.text.trim(),
@@ -202,6 +204,7 @@ class _CompanyFormDialogState extends ConsumerState<CompanyFormDialog> {
         );
       }
 
+      // Persist SMTP password only in secure storage; never write to SQLite.
       if (_smtpPasswordCtrl.text.isNotEmpty) {
         await secretStore.savePassword(saved.id, _smtpPasswordCtrl.text);
       }

@@ -30,3 +30,22 @@ jobs:
 
       - name: Run unit & widget tests
         run: flutter test --coverage
+
+      - name: Warn on oversized Dart files (>500 lines)
+        shell: pwsh
+        run: |
+          $threshold = 500
+          $oversized = Get-ChildItem -Path lib -Recurse -Filter '*.dart' |
+            ForEach-Object {
+              $count = (Get-Content -Path $_.FullName).Count
+              if ($count -gt $threshold) {
+                [PSCustomObject]@{ Lines = $count; File = (Resolve-Path -Relative $_.FullName) }
+              }
+            } | Sort-Object Lines -Descending
+          if ($oversized) {
+            foreach ($item in $oversized) {
+              Write-Host "::warning file=$($item.File -replace '\\','/')::$($item.File) has $($item.Lines) lines (threshold: $threshold). Consider splitting."
+            }
+          } else {
+            Write-Host "All Dart files under lib/ are <= $threshold lines."
+          }

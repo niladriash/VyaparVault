@@ -21,8 +21,13 @@ class ProductFormDialog extends ConsumerStatefulWidget {
     super.key,
   });
 
+  /// Currently selected seller company used as the default owner scope.
   final CompanyRecord activeCompany;
+
+  /// Record being edited, or `null` when creating a new product.
   final ProductRecord? existing;
+
+  /// Source product used to prefill fields when duplicating into a new entry.
   final ProductRecord? initialCopy;
 
   @override
@@ -100,6 +105,7 @@ class _ProductFormDialogState extends ConsumerState<ProductFormDialog> {
     final String specs = _specsCtrl.text.trim();
     final String combinedDesc = specs.isEmpty ? name : '$name - ($specs)';
     final int ratePaise = IndianCurrency.parseRupeesToPaise(_rateCtrl.text);
+    // Reuse x100 exact decimal parser to convert GST % directly into bps.
     final int gstBps = IndianCurrency.parseRupeesToPaise(_gstCtrl.text);
     final int fwdPaise = _fwdCtrl.text.trim().isEmpty
         ? 0

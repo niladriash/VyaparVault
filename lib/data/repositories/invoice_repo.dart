@@ -11,6 +11,8 @@ import '../models/invoice_record.dart';
 import '../models/party_record.dart';
 import 'audit_repo.dart';
 import 'company_repo.dart';
+import 'invoice_einvoice_meta_repo.dart';
+import 'invoice_repo_mapper.dart';
 import 'party_repo.dart';
 import 'sync_outbox_repo.dart';
 
@@ -238,25 +240,12 @@ class InvoiceRepo {
         items: items,
       );
 
-      await _outboxRepo.enqueue(
-        entityType: DbTables.invoices,
-        entityId: record.id,
-        op: SyncOp.upsert,
-        payload: <String, Object?>{
-          ...record.toJson(),
-          'items': savedItems
-              .map((InvoiceItemRecord item) => item.toJson())
-              .toList(growable: false),
-        },
-        createdUtc: now,
-      );
+      await _enqueueInvoice(record, savedItems, now);
       return record;
     });
   }
 
   /// Updates mutable fields and line items of a `DRAFT` invoice.
-  ///
-  /// Throws [StateError] if the invoice is missing or already `SIGNED`.
   Future<InvoiceRecord> updateDraft({
     required InvoiceRecord draft,
     required List<InvoiceItemDraftInput> items,
@@ -333,25 +322,13 @@ class InvoiceRepo {
       );
 
       final InvoiceRecord updated = (await getById(draft.id))!;
-      await _outboxRepo.enqueue(
-        entityType: DbTables.invoices,
-        entityId: updated.id,
-        op: SyncOp.upsert,
-        payload: <String, Object?>{
-          ...updated.toJson(),
-          'items': savedItems
-              .map((InvoiceItemRecord item) => item.toJson())
-              .toList(growable: false),
-        },
-        createdUtc: now,
-      );
+      await _enqueueInvoice(updated, savedItems, now);
       return updated;
     });
   }
 
-  /// Atomically marks a `DRAFT` invoice as `SIGNED`, inserts its
-  /// `blob_manifest` record, appends an `audit_logs` entry, and enqueues the
-  /// signed snapshot into `sync_outbox`.
+  /// Atomically marks a `DRAFT` invoice as `SIGNED`, inserts `blob_manifest`,
+  /// appends `audit_logs`, and enqueues the signed snapshot in `sync_outbox`.
   Future<InvoiceRecord> markSigned({
     required String invoiceId,
     required String signedPdfPath,
@@ -410,18 +387,7 @@ class InvoiceRepo {
 
       final InvoiceRecord signed = (await getById(invoiceId))!;
       final List<InvoiceItemRecord> items = await getItems(invoiceId);
-      await _outboxRepo.enqueue(
-        entityType: DbTables.invoices,
-        entityId: signed.id,
-        op: SyncOp.upsert,
-        payload: <String, Object?>{
-          ...signed.toJson(),
-          'items': items
-              .map((InvoiceItemRecord item) => item.toJson())
-              .toList(growable: false),
-        },
-        createdUtc: now,
-      );
+      await _enqueueInvoice(signed, items, now);
       return signed;
     });
   }
@@ -457,8 +423,7 @@ class InvoiceRepo {
   }
 
   /// Attaches or updates NIC-IRP e-Invoice / e-Way Bill response metadata in
-  /// the dedicated `invoice_einvoice_meta` overlay table so `SIGNED` invoice
-  /// rows remain strictly immutable at the SQLite trigger level.
+  /// the dedicated `invoice_einvoice_meta` overlay table.
   Future<InvoiceRecord> upsertEinvoiceMeta({
     required String invoiceId,
     required String irn,
@@ -475,43 +440,18 @@ class InvoiceRepo {
       if (existing == null) {
         throw StateError('Invoice not found.');
       }
-      final int now = _db.nowUtcMs();
-      await _db.customInsert(
-        'INSERT INTO invoice_einvoice_meta ('
-        'invoice_id, irn, ack_no, ack_date, signed_qr_code, '
-        'ewb_no, ewb_dt, ewb_valid_till, updated_at_utc'
-        ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
-        'ON CONFLICT(invoice_id) DO UPDATE SET '
-        'irn = excluded.irn, '
-        'ack_no = excluded.ack_no, '
-        'ack_date = excluded.ack_date, '
-        'signed_qr_code = excluded.signed_qr_code, '
-        'ewb_no = excluded.ewb_no, '
-        'ewb_dt = excluded.ewb_dt, '
-        'ewb_valid_till = excluded.ewb_valid_till, '
-        'updated_at_utc = excluded.updated_at_utc',
-        variables: <Variable<Object>>[
-          Variable.withString(invoiceId),
-          Variable.withString(irn.trim()),
-          Variable.withString(ackNo.trim()),
-          Variable.withString(ackDate.trim()),
-          Variable.withString(signedQrCode.trim()),
-          Variable.withString(ewbNo.trim()),
-          Variable.withString(ewbDt.trim()),
-          Variable.withString(ewbValidTill.trim()),
-          Variable.withInt(now),
-        ],
-      );
-      await _auditRepo.append(
-        eventType: 'EINVOICE_IMPORTED',
+      await InvoiceEinvoiceMetaRepo.upsert(
+        db: _db,
+        auditRepo: _auditRepo,
+        invoiceId: invoiceId,
+        irn: irn,
+        ackNo: ackNo,
+        ackDate: ackDate,
+        signedQrCode: signedQrCode,
+        ewbNo: ewbNo,
+        ewbDt: ewbDt,
+        ewbValidTill: ewbValidTill,
         authMode: authMode,
-        entityType: DbTables.invoices,
-        entityId: invoiceId,
-        meta: <String, Object?>{
-          'has_irn': irn.trim().isNotEmpty,
-          'has_ewb': ewbNo.trim().isNotEmpty,
-        },
-        createdUtc: now,
       );
       return (await getById(invoiceId))!;
     });
@@ -526,32 +466,21 @@ class InvoiceRepo {
         ? 'i.id = ?'
         : 'i.id = ? AND i.deleted_at_utc IS NULL';
     final List<QueryRow> rows = await _db.customSelect(
-      'SELECT i.*, '
-      'm.irn AS meta_irn, m.ack_no AS meta_ack_no, m.ack_date AS meta_ack_date, '
-      'm.signed_qr_code AS meta_signed_qr_code, '
-      'm.ewb_no AS meta_ewb_no, m.ewb_dt AS meta_ewb_dt, m.ewb_valid_till AS meta_ewb_valid_till '
-      'FROM invoices i '
-      'LEFT JOIN invoice_einvoice_meta m ON m.invoice_id = i.id '
-      'WHERE $where LIMIT 1',
+      '${InvoiceRepoMapper.selectJoinedPrefix}WHERE $where LIMIT 1',
       variables: <Variable<Object>>[Variable.withString(id)],
     ).get();
-    return rows.isEmpty ? null : _mapInvoiceRow(rows.first);
+    return rows.isEmpty ? null : InvoiceRepoMapper.mapInvoiceRow(rows.first);
   }
 
   /// Lists active invoices for [companyId] sorted newest-first.
   Future<List<InvoiceRecord>> listByCompany(String companyId) async {
     final List<QueryRow> rows = await _db.customSelect(
-      'SELECT i.*, '
-      'm.irn AS meta_irn, m.ack_no AS meta_ack_no, m.ack_date AS meta_ack_date, '
-      'm.signed_qr_code AS meta_signed_qr_code, '
-      'm.ewb_no AS meta_ewb_no, m.ewb_dt AS meta_ewb_dt, m.ewb_valid_till AS meta_ewb_valid_till '
-      'FROM invoices i '
-      'LEFT JOIN invoice_einvoice_meta m ON m.invoice_id = i.id '
+      '${InvoiceRepoMapper.selectJoinedPrefix}'
       'WHERE i.company_id = ? AND i.deleted_at_utc IS NULL '
       'ORDER BY i.updated_at_utc DESC, i.id DESC',
       variables: <Variable<Object>>[Variable.withString(companyId)],
     ).get();
-    return rows.map(_mapInvoiceRow).toList(growable: false);
+    return rows.map(InvoiceRepoMapper.mapInvoiceRow).toList(growable: false);
   }
 
   /// Lists line items for [invoiceId] ordered by `sl_no`.
@@ -561,7 +490,7 @@ class InvoiceRepo {
       'ORDER BY sl_no ASC',
       variables: <Variable<Object>>[Variable.withString(invoiceId)],
     ).get();
-    return rows.map(_mapItemRow).toList(growable: false);
+    return rows.map(InvoiceRepoMapper.mapItemRow).toList(growable: false);
   }
 
   /// Fetches the `blob_manifest` record for a signed invoice, if present.
@@ -584,6 +513,23 @@ class InvoiceRepo {
       syncStatus: row.read<String>('sync_status'),
     );
   }
+
+  Future<void> _enqueueInvoice(
+    InvoiceRecord record,
+    List<InvoiceItemRecord> items,
+    int createdUtc,
+  ) => _outboxRepo.enqueue(
+    entityType: DbTables.invoices,
+    entityId: record.id,
+    op: SyncOp.upsert,
+    payload: <String, Object?>{
+      ...record.toJson(),
+      'items': items
+          .map((InvoiceItemRecord item) => item.toJson())
+          .toList(growable: false),
+    },
+    createdUtc: createdUtc,
+  );
 
   Future<List<InvoiceItemRecord>> _insertItems({
     required String invoiceId,
@@ -639,83 +585,4 @@ class InvoiceRepo {
     }
     return saved;
   }
-
-  static InvoiceRecord _mapInvoiceRow(QueryRow row) => InvoiceRecord(
-    id: row.read<String>('id'),
-    updatedAtUtc: row.read<int>('updated_at_utc'),
-    syncVersion: row.read<int>('sync_version'),
-    originDeviceId: row.read<String>('origin_device_id'),
-    deletedAtUtc: row.readNullable<int>('deleted_at_utc'),
-    companyId: row.read<String>('company_id'),
-    invNo: row.read<String>('inv_no'),
-    invDate: row.read<String>('inv_date'),
-    challanNo: row.read<String>('challan_no'),
-    challanDate: row.read<String>('challan_date'),
-    vehicleNo: row.read<String>('vehicle_no'),
-    supplyDt: row.read<String>('supply_dt'),
-    placeOfSupply: row.read<String>('place_of_supply'),
-    receiverId: row.read<String>('receiver_id'),
-    receiverSnapshotJson: row.read<String>('receiver_snapshot_json'),
-    consigneeId: row.read<String>('consignee_id'),
-    consigneeSnapshotJson: row.read<String>('consignee_snapshot_json'),
-    sellerSnapshotJson: row.read<String>('seller_snapshot_json'),
-    grossPaise: row.read<int>('gross_paise'),
-    fwdMode: row.read<String>('fwd_mode'),
-    fwdRatePaise: row.read<int>('fwd_rate_paise'),
-    fwdTotalPaise: row.read<int>('fwd_total_paise'),
-    frtPaise: row.read<int>('frt_paise'),
-    taxablePaise: row.read<int>('taxable_paise'),
-    taxType: row.read<String>('tax_type'),
-    gstBps: row.read<int>('gst_bps'),
-    cgstPaise: row.read<int>('cgst_paise'),
-    sgstPaise: row.read<int>('sgst_paise'),
-    igstPaise: row.read<int>('igst_paise'),
-    netPaise: row.read<int>('net_paise'),
-    packingNote: row.read<String>('packing_note'),
-    enclosures: row.read<String>('enclosures'),
-    paymentTerms: row.read<String>('payment_terms'),
-    referenceNoDate: row.read<String>('reference_no_date'),
-    dispatchedThrough: row.read<String>('dispatched_through'),
-    destination: row.read<String>('destination'),
-    deliveryTerms: row.read<String>('delivery_terms'),
-    irn: _preferMeta(row, 'meta_irn', 'irn'),
-    ackNo: _preferMeta(row, 'meta_ack_no', 'ack_no'),
-    ackDate: _preferMeta(row, 'meta_ack_date', 'ack_date'),
-    signedQrCode: _preferMeta(row, 'meta_signed_qr_code', 'signed_qr_code'),
-    ewbNo: row.readNullable<String>('meta_ewb_no') ?? '',
-    ewbDt: row.readNullable<String>('meta_ewb_dt') ?? '',
-    ewbValidTill: row.readNullable<String>('meta_ewb_valid_till') ?? '',
-    status: InvoiceStatus.fromDb(row.read<String>('status')),
-    signedPdfPath: row.readNullable<String>('signed_pdf_path'),
-    signedPdfSha256: row.readNullable<String>('signed_pdf_sha256'),
-    signedAtUtc: row.readNullable<int>('signed_at_utc'),
-    signerCn: row.readNullable<String>('signer_cn'),
-  );
-
-  static String _preferMeta(QueryRow row, String metaCol, String baseCol) {
-    final String? meta = row.readNullable<String>(metaCol);
-    if (meta != null && meta.trim().isNotEmpty) {
-      return meta;
-    }
-    return row.read<String>(baseCol);
-  }
-
-  static InvoiceItemRecord _mapItemRow(QueryRow row) => InvoiceItemRecord(
-    id: row.read<String>('id'),
-    updatedAtUtc: row.read<int>('updated_at_utc'),
-    syncVersion: row.read<int>('sync_version'),
-    originDeviceId: row.read<String>('origin_device_id'),
-    deletedAtUtc: row.readNullable<int>('deleted_at_utc'),
-    invoiceId: row.read<String>('invoice_id'),
-    slNo: row.read<int>('sl_no'),
-    productId: row.readNullable<String>('product_id'),
-    orderNoDate: row.read<String>('order_no_date'),
-    description: row.read<String>('description'),
-    hsnCode: row.read<String>('hsn_code'),
-    qtyDecimal: row.read<String>('qty_decimal'),
-    unit: row.read<String>('unit'),
-    ratePaise: row.read<int>('rate_paise'),
-    amountPaise: row.read<int>('amount_paise'),
-    gstBps: row.readNullable<int>('gst_bps'),
-  );
 }

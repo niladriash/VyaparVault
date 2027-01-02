@@ -20,13 +20,28 @@ class StructuredAddressFields extends StatefulWidget {
     super.key,
   });
 
+  /// Controller for building, street, and area lines.
   final TextEditingController streetController;
+
+  /// Controller populated manually or via pincode lookup.
   final TextEditingController cityController;
+
+  /// Controller for the 6-digit Indian postal code.
   final TextEditingController pincodeController;
+
+  /// Currently selected 2-digit GST state code (e.g., `'19'`).
   final String stateCode;
+
+  /// Callback fired when the user or pincode lookup selects a state code.
   final ValueChanged<String> onStateChanged;
+
+  /// Input label displayed on the state dropdown.
   final String stateLabel;
+
+  /// Optional service override used for dependency injection in tests.
   final PincodeLookupService? lookupService;
+
+  /// Optional widget placed beside the state dropdown (e.g., division picker).
   final Widget? extraTrailingField;
 
   @override
@@ -78,6 +93,7 @@ class _StructuredAddressFieldsState extends State<StructuredAddressFields> {
     });
 
     final PincodeInfo? info = await _lookupService.lookup(clean);
+    // Ignore stale responses if the widget closed or the user edited the PIN.
     if (!mounted || widget.pincodeController.text.trim() != clean) {
       return;
     }

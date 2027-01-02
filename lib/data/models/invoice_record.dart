@@ -1,11 +1,19 @@
 /// Invoice lifecycle state (`DRAFT` is mutable; `SIGNED` is immutable).
 enum InvoiceStatus {
+  /// Editable draft invoice not yet locked by signature.
   draft('DRAFT'),
+
+  /// Finalized immutable invoice protected by database triggers.
   signed('SIGNED');
 
   const InvoiceStatus(this.dbValue);
+
+  /// Database string value stored in the `status` column.
   final String dbValue;
 
+  /// Parses a persisted [value] into its corresponding [InvoiceStatus].
+  ///
+  /// Throws an [ArgumentError] if [value] is unrecognized.
   static InvoiceStatus fromDb(String value) => switch (value) {
     'DRAFT' => InvoiceStatus.draft,
     'SIGNED' => InvoiceStatus.signed,
@@ -15,6 +23,7 @@ enum InvoiceStatus {
 
 /// Immutable invoice line item record.
 final class InvoiceItemRecord {
+  /// Creates an [InvoiceItemRecord].
   const InvoiceItemRecord({
     required this.id,
     required this.updatedAtUtc,
@@ -51,9 +60,11 @@ final class InvoiceItemRecord {
   final int amountPaise;
 
   /// Optional per-line GST rate in basis points (`1200` = `12%`, `1800` = `18%`).
+  ///
   /// When `null`, inherits the invoice header's [InvoiceRecord.gstBps].
   final int? gstBps;
 
+  /// Serializes this line item for sync outbox payloads and exports.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'updated_at_utc': updatedAtUtc,
@@ -75,7 +86,10 @@ final class InvoiceItemRecord {
 }
 
 /// Immutable invoice header record with frozen seller/receiver/consignee JSON.
+///
+/// All monetary values are stored in integer paise to avoid floating-point drift.
 final class InvoiceRecord {
+  /// Creates an [InvoiceRecord].
   const InvoiceRecord({
     required this.id,
     required this.updatedAtUtc,
@@ -174,11 +188,13 @@ final class InvoiceRecord {
   final String ewbValidTill;
   final InvoiceStatus status;
 
-  /// Returns `true` once a NIC-IRP IRN has been attached to this invoice.
+  /// Whether a NIC-IRP IRN has been attached to this invoice.
   bool get hasIrn => irn.trim().isNotEmpty;
 
-  /// Returns a copy with overlaid NIC-IRP e-Invoice / e-Way Bill metadata
-  /// (never alters financial fields or `status`).
+  /// Returns a copy with overlaid NIC-IRP e-Invoice or e-Way Bill metadata.
+  ///
+  /// Leaves financial amounts, party snapshots, and [status] untouched so
+  /// `SIGNED` invoice immutability is preserved.
   InvoiceRecord copyWithEinvoice({
     String? irn,
     String? ackNo,
@@ -238,11 +254,19 @@ final class InvoiceRecord {
     signedAtUtc: signedAtUtc,
     signerCn: signerCn,
   );
+  /// Local path to the signed PDF file, or `null` for unsigned drafts.
   final String? signedPdfPath;
+
+  /// Hex-encoded SHA-256 hash of [signedPdfPath], or `null` if unsigned.
   final String? signedPdfSha256;
+
+  /// Unix timestamp in milliseconds when the invoice was signed.
   final int? signedAtUtc;
+
+  /// Common name (CN) of the DSC certificate used to sign, if any.
   final String? signerCn;
 
+  /// Serializes this invoice header for sync outbox payloads and exports.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'updated_at_utc': updatedAtUtc,

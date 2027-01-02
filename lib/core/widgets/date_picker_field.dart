@@ -16,10 +16,19 @@ class DatePickerField extends StatelessWidget {
     super.key,
   });
 
+  /// Controller that receives the formatted date (or date-time) string.
   final TextEditingController controller;
+
+  /// Label shown above or inside the input field.
   final String labelText;
+
+  /// Whether user taps and keyboard shortcuts open the picker.
   final bool enabled;
+
+  /// Whether a time picker follows date selection to append `HH:mm`.
   final bool includeTime;
+
+  /// Optional callback invoked after the user selects a new value.
   final ValueChanged<String>? onChanged;
 
   Future<void> _pick(BuildContext context) async {
@@ -78,6 +87,7 @@ class DatePickerField extends StatelessWidget {
     if (!enabled) {
       return field;
     }
+    // Support Enter/Space activation for keyboard-first data entry.
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.enter): () => _pick(context),

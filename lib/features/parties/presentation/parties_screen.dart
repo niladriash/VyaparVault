@@ -136,6 +136,7 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                 final String q = _search.trim().toLowerCase();
                 final List<PartyRecord> filtered = parties
                     .where((PartyRecord p) {
+                      // Parties marked "both" match Receiver and Consignee tabs.
                       final bool roleMatch =
                           _roleFilter == null ||
                           p.role == _roleFilter ||

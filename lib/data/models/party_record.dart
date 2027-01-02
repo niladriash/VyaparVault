@@ -1,12 +1,22 @@
 /// Party role classification for B2B receivers and consignees.
 enum PartyRole {
+  /// Billing party (Bill To).
   receiver('RECEIVER'),
+
+  /// Delivery party (Ship To).
   consignee('CONSIGNEE'),
+
+  /// Party eligible as both receiver and consignee.
   both('BOTH');
 
   const PartyRole(this.dbValue);
+
+  /// Database string value persisted in the `role` column.
   final String dbValue;
 
+  /// Parses a persisted [value] into its corresponding [PartyRole].
+  ///
+  /// Throws an [ArgumentError] if [value] is unrecognized.
   static PartyRole fromDb(String value) => switch (value) {
     'RECEIVER' => PartyRole.receiver,
     'CONSIGNEE' => PartyRole.consignee,
@@ -17,6 +27,7 @@ enum PartyRole {
 
 /// Immutable party record (Receiver, Consignee, or Both).
 final class PartyRecord {
+  /// Creates a [PartyRecord].
   const PartyRecord({
     required this.id,
     required this.updatedAtUtc,
@@ -55,6 +66,7 @@ final class PartyRecord {
   final String? defaultReceiverId;
   final String railwayDivision;
 
+  /// Serializes this party record for sync outbox payloads.
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,
     'updated_at_utc': updatedAtUtc,

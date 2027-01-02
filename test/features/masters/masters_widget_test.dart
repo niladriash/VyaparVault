@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gst_billing_suite/core/theme/app_theme.dart';
@@ -185,6 +186,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Beta Bolt M12'), findsOneWidget);
     expect(find.text('Alpha Brake Shoe'), findsNothing);
+
+    // Verify 1-click Copy GSTIN on Companies screen.
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (MethodCall call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText =
+              (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(find.text('Companies').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Copy GSTIN').first);
+    await tester.pumpAndSettle();
+    expect(copiedText, anyOf(alpha.gstin, beta.gstin));
+    expect(find.text('GSTIN copied.'), findsOneWidget);
   });
 
   testWidgets('Company form saves SMTP password exclusively in SmtpSecretStore', (

@@ -2,6 +2,18 @@
 
 All notable changes to **VyaparVault** are documented here. Release notes in GitHub Releases and the in-app **Software Updates** dialog are pulled directly from this file.
 
+## [1.7.1] - 2026-12-31
+
+### Added
+- **1-Click Copy Invoice Number** on the Invoices list with clipboard confirmation snackbar and tooltip.
+- **1-Click Copy GSTIN** on the Companies screen (matching Parties screen UX).
+
+### Improved
+- **Conditional `PO NO.` / `PO DATE` PDF Columns:** Hides empty PO columns independently and reallocates freed width to `DESCRIPTION` with dynamic `Total Qty` alignment.
+- **`Product Name - (Specs)` PDF Descriptions:** Selecting a catalog item in Invoice Builder stores `displayName` (`Product Name - (Specs)`), and legacy multiline descriptions normalize automatically in PDF output.
+- Refactored monolithic invoice screens, PDF builders, `InvoiceRepo`, `SyncEngine`, and `InvoiceBuilder` save helper into smaller single-responsibility modules (<600 lines per file), plus a CI warning for Dart files exceeding 500 lines.
+- Added Effective Dart `///` API documentation and concise rationale comments across `core/widgets`, `data/models`, `features/companies`, `features/parties`, and `features/products`.
+
 ## [1.7.0] - 2026-12-31
 
 ### Highlights
