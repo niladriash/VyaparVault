@@ -152,11 +152,11 @@ void main() {
     expect(text, contains('33,169.50'));
     expect(text, contains('2,17,444.50'));
     expect(text, contains('One Thousand Nine Hundred Fifty Nos only'));
-    expect(text, contains('Rupees Ninety Only.'));
+    expect(text, contains('Rupees Ninety Only'));
     expect(
       text,
       contains(
-        'Two Lakh Seventeen Thousand Four Hundred Forty Four And Paise Fifty Only.',
+        'Rupees Two Lakh Seventeen Thousand Four Hundred Forty-Four and Fifty Paise Only',
       ),
     );
     expect(text, contains('For SAMPLE INDUSTRIES'));
@@ -592,8 +592,7 @@ void main() {
       expect(text, contains('Page 1 of 3'));
       expect(text, contains('Page 3 of 3'));
       expect(text, contains('E. & O.E.'));
-      expect(text, contains('Tax Amount (in words)'));
-      expect(text, contains('Three Thousand Eight Hundred Eighty Eight'));
+      expect(text, contains('Tax Amount: Rupees Three Thousand Eight Hundred Eighty-Eight'));
       expect(text, contains('Total Qty'));
       expect(text, contains('225 KGS'));
       expect(text, contains('A/c Holder'));
@@ -703,7 +702,7 @@ void main() {
       expect(text, contains('Round Off'));
       expect(text, contains('+0.40'));
       expect(text, contains('355.00'));
-      expect(text, contains('Three Hundred Fifty Five Only'));
+      expect(text, contains('Rupees Three Hundred Fifty-Five Only'));
     },
   );
 

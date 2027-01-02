@@ -50,7 +50,7 @@ abstract final class IndianWords {
   /// Formats an integer paise amount in Indian Lakh/Crore words.
   ///
   /// Example: `21744450` ->
-  /// `'Two Lakh Seventeen Thousand Four Hundred Forty Four And Paise Fifty Only.'`
+  /// `'Two Lakh Seventeen Thousand Four Hundred Forty-Four and Fifty Paise Only'`
   static String formatCurrencyWords(
     int paise, {
     bool includeRupeesPrefix = false,
@@ -70,7 +70,7 @@ abstract final class IndianWords {
     final String lead = prefix.isEmpty ? '' : '$prefix ';
 
     if (rupees == _zero && remPaise == 0) {
-      return '${lead}Zero Only.';
+      return '${lead}Zero Only';
     }
 
     final List<String> parts = <String>[];
@@ -80,18 +80,18 @@ abstract final class IndianWords {
     if (remPaise > 0) {
       final String paiseWords = integerToIndianWords(BigInt.from(remPaise));
       if (parts.isNotEmpty) {
-        parts.add('And Paise $paiseWords');
+        parts.add('and $paiseWords Paise');
       } else {
-        parts.add('Paise $paiseWords');
+        parts.add('$paiseWords Paise');
       }
     }
 
-    return '$lead${parts.join(' ')} Only.';
+    return '$lead${parts.join(' ')} Only';
   }
 
   /// Formats a unit rate (in paise) as words prefixed with `'Rupees'`.
   ///
-  /// Example: `9000` -> `'Rupees Ninety Only.'`
+  /// Example: `9000` -> `'Rupees Ninety Only'`
   static String formatRateWords(int ratePaise) =>
       formatCurrencyWords(ratePaise, includeRupeesPrefix: true);
 
@@ -181,7 +181,7 @@ abstract final class IndianWords {
     if (onesPart == 0) {
       return _tens[tensPart];
     }
-    return '${_tens[tensPart]} ${_ones[onesPart]}';
+    return '${_tens[tensPart]}-${_ones[onesPart]}';
   }
 
   static String _toTitleCase(String value) {

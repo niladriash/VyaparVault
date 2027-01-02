@@ -7,6 +7,7 @@ import '../../../data/models/company_record.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/presentation/google_account_dialog.dart';
 import '../../companies/presentation/companies_screen.dart';
+import '../../invoices/application/invoice_actions.dart';
 import '../../invoices/presentation/invoices_screen.dart';
 import '../../letters/presentation/letters_screen.dart';
 import '../../parties/presentation/parties_screen.dart';
@@ -127,6 +128,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             setState(() => _selectedIndex = 7),
         const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
             ref.read(authControllerProvider.notifier).lock(),
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
+          if (activeCompany != null) {
+            InvoiceActions.openBuilder(context, ref, activeCompany);
+          }
+        },
       },
       child: Focus(
         autofocus: true,

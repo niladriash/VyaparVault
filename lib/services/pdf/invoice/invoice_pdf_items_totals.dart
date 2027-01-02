@@ -393,10 +393,20 @@ abstract final class InvoicePdfItemsTotals {
     required InvoicePdfFonts fonts,
     required InvoicePdfPalette palette,
   }) {
-    final String netWords = IndianWords.formatCurrencyWords(finalNetPaise);
+    final String netWords = IndianWords.formatCurrencyWords(
+      finalNetPaise,
+      includeRupeesPrefix: true,
+    );
     final int totalTaxPaise =
         invoice.igstPaise + invoice.cgstPaise + invoice.sgstPaise;
-    final String taxWords = IndianWords.formatCurrencyWords(totalTaxPaise);
+    final String taxWords =
+        'Tax Amount: ${IndianWords.formatCurrencyWords(totalTaxPaise, includeRupeesPrefix: true)}';
+    final double textW = width - (_pad * 2);
+    final double netH = InvoicePdfHelpers.measureHeight(
+      netWords,
+      fonts.bodyBold,
+      textW,
+    ).clamp(12.5, 22.0);
     g.drawString(
       'AMOUNT CHARGEABLE (IN WORDS)',
       fonts.label,
@@ -411,16 +421,16 @@ abstract final class InvoicePdfItemsTotals {
       format: PdfStringFormat(alignment: PdfTextAlignment.right),
     );
     g.drawString(
-      'Rupees : $netWords',
+      netWords,
       fonts.bodyBold,
       brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(_pad, band6Y + 13, width - (_pad * 2), 13.5),
+      bounds: Rect.fromLTWH(_pad, band6Y + 14, textW, netH),
     );
     g.drawString(
-      'Tax Amount (in words) : $taxWords',
+      taxWords,
       fonts.smallBold,
       brush: palette.darkBrush,
-      bounds: Rect.fromLTWH(_pad, band6Y + 28, width - (_pad * 2), 12),
+      bounds: Rect.fromLTWH(_pad, band6Y + 14 + netH + 2, textW, 11.5),
     );
   }
 

@@ -114,7 +114,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     .toList(growable: false);
 
                 if (filtered.isEmpty) {
-                  return const Center(child: Text('No matching products.'));
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Text('No matching products.'),
+                        if (_search.trim().isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                            icon: const Icon(
+                              Icons.filter_alt_off_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Clear Search'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
                 }
 
                 return ListView.separated(

@@ -210,7 +210,7 @@ void main() {
     await tester.tap(find.byTooltip('Copy GSTIN').first);
     await tester.pumpAndSettle();
     expect(copiedText, anyOf(alpha.gstin, beta.gstin));
-    expect(find.text('GSTIN copied.'), findsOneWidget);
+    expect(find.text('Copied GSTIN $copiedText'), findsOneWidget);
   });
 
   testWidgets('Company form saves SMTP password exclusively in SmtpSecretStore', (

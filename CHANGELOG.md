@@ -2,6 +2,15 @@
 
 All notable changes to **VyaparVault** are documented here. Release notes in GitHub Releases and the in-app **Software Updates** dialog are pulled directly from this file.
 
+## [1.7.3] - 2027-01-02
+
+### Improved
+- **PDF Amount-in-Words Polish:** Hyphenated compound tens (`Forty-Four`, `Thirty-Three`, `Sixty-Nine`), natural phrasing (`and Fifty Paise Only`), dropped trailing period, unified `Rupees` prefix across both net & tax lines (`Tax Amount: Rupees ...`), tight `: ` colon spacing, and dynamic height measurement.
+- **Global `Ctrl+N` Shortcut:** Opens a new GST Invoice draft from anywhere in the unlocked workspace (documented alongside `Ctrl+S` and `Ctrl+P` in the in-app User Guide).
+- **1-Click Copy IRN:** Converted the `IRN` badge on invoice rows into an `ActionChip` to copy the 64-character IRN directly to the clipboard.
+- **Consistent Copy Feedback & Empty-State Actions:** Standardized GSTIN copy snackbars to show the copied GSTIN with a 2-second auto-dismiss on Companies & Parties, and added **Clear Filters** / **Clear Search** buttons to Parties & Products empty states.
+- **Zero Files >500 Lines:** Extracted `RecoveryEnvelopeResult` and `AuthAuditCallback` from `auth_service.dart` into `auth_recovery_models.dart` (`auth_service.dart` now `483` lines) — every Dart file under `lib/` is now `<= 500` lines.
+
 ## [1.7.2] - 2027-01-02
 
 ### Security & Stability

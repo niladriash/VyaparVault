@@ -150,7 +150,33 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                     .toList(growable: false);
 
                 if (filtered.isEmpty) {
-                  return const Center(child: Text('No matching parties.'));
+                  final bool hasFilter =
+                      _roleFilter != null || _search.trim().isNotEmpty;
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Text('No matching parties.'),
+                        if (hasFilter) ...<Widget>[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() {
+                                _roleFilter = null;
+                                _search = '';
+                              });
+                            },
+                            icon: const Icon(
+                              Icons.filter_alt_off_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Clear Filters'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
                 }
 
                 return ListView.separated(
@@ -201,13 +227,15 @@ class _PartiesScreenState extends ConsumerState<PartiesScreen> {
                                 tooltip: 'Copy GSTIN',
                                 icon: const Icon(Icons.copy_outlined),
                                 onPressed: () async {
+                                  final String gstin = party.gstin.trim();
                                   await Clipboard.setData(
-                                    ClipboardData(text: party.gstin.trim()),
+                                    ClipboardData(text: gstin),
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('GSTIN copied.'),
+                                      SnackBar(
+                                        content: Text('Copied GSTIN $gstin'),
+                                        duration: const Duration(seconds: 2),
                                       ),
                                     );
                                   }

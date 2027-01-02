@@ -9,27 +9,27 @@ void main() {
         IndianWords.formatQuantityWords(Decimal.parse('1950'), 'NOS'),
         'One Thousand Nine Hundred Fifty Nos only',
       );
-      expect(IndianWords.formatRateWords(9000), 'Rupees Ninety Only.');
+      expect(IndianWords.formatRateWords(9000), 'Rupees Ninety Only');
       expect(
         IndianWords.formatCurrencyWords(21744450),
-        'Two Lakh Seventeen Thousand Four Hundred Forty Four And Paise Fifty Only.',
+        'Two Lakh Seventeen Thousand Four Hundred Forty-Four and Fifty Paise Only',
       );
     });
 
     test('handles zero, paise-only, crores, negatives, and rate paise', () {
-      expect(IndianWords.formatCurrencyWords(0), 'Zero Only.');
+      expect(IndianWords.formatCurrencyWords(0), 'Zero Only');
       expect(
         IndianWords.formatCurrencyWords(0, includeRupeesPrefix: true),
-        'Rupees Zero Only.',
+        'Rupees Zero Only',
       );
-      expect(IndianWords.formatCurrencyWords(50), 'Paise Fifty Only.');
+      expect(IndianWords.formatCurrencyWords(50), 'Fifty Paise Only');
       expect(
         IndianWords.formatCurrencyWords(-1200000000),
-        'Minus One Crore Twenty Lakh Only.',
+        'Minus One Crore Twenty Lakh Only',
       );
       expect(
         IndianWords.formatRateWords(9050),
-        'Rupees Ninety And Paise Fifty Only.',
+        'Rupees Ninety and Fifty Paise Only',
       );
       expect(
         IndianWords.integerToIndianWords(BigInt.from(-15)),

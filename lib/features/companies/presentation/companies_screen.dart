@@ -96,13 +96,15 @@ class CompaniesScreen extends ConsumerWidget {
                                 tooltip: 'Copy GSTIN',
                                 icon: const Icon(Icons.copy_outlined),
                                 onPressed: () async {
+                                  final String gstin = company.gstin.trim();
                                   await Clipboard.setData(
-                                    ClipboardData(text: company.gstin.trim()),
+                                    ClipboardData(text: gstin),
                                   );
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('GSTIN copied.'),
+                                      SnackBar(
+                                        content: Text('Copied GSTIN $gstin'),
+                                        duration: const Duration(seconds: 2),
                                       ),
                                     );
                                   }

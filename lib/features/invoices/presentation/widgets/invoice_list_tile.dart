@@ -87,14 +87,28 @@ class InvoiceListTile extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
             ),
             if (invoice.hasIrn)
-              Chip(
+              ActionChip(
                 avatar: Icon(
                   Icons.qr_code_2_outlined,
                   size: 14,
                   color: colors.primary,
                 ),
                 label: const Text('IRN'),
+                tooltip: 'Click to copy IRN',
                 visualDensity: VisualDensity.compact,
+                onPressed: () async {
+                  final String irn = invoice.irn.trim();
+                  await Clipboard.setData(ClipboardData(text: irn));
+                  if (!context.mounted) {
+                    return;
+                  }
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Copied IRN'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
               ),
           ],
         ),

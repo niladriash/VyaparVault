@@ -50,10 +50,10 @@ void main() {
         IndianWords.formatQuantityWords(Decimal.parse('1950'), 'NOS'),
         'One Thousand Nine Hundred Fifty Nos only',
       );
-      expect(IndianWords.formatRateWords(9000), 'Rupees Ninety Only.');
+      expect(IndianWords.formatRateWords(9000), 'Rupees Ninety Only');
       expect(
         IndianWords.formatCurrencyWords(result.netPaise),
-        'Two Lakh Seventeen Thousand Four Hundred Forty Four And Paise Fifty Only.',
+        'Two Lakh Seventeen Thousand Four Hundred Forty-Four and Fifty Paise Only',
       );
     });
 
