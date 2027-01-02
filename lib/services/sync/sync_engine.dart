@@ -25,11 +25,22 @@ final class SyncSummary {
     required this.newCursor,
   });
 
+  /// Number of local delta entries uploaded during this cycle.
   final int pushedDeltas;
+
+  /// Number of remote delta entries decrypted and merged locally.
   final int pulledDeltas;
+
+  /// Number of signed PDF blobs encrypted and uploaded.
   final int uploadedBlobs;
+
+  /// Number of missing signed PDF blobs downloaded and SHA-256 verified.
   final int hydratedBlobs;
+
+  /// Number of merge conflicts recorded in the audit trail.
   final int conflictsLogged;
+
+  /// Highest remote sync cursor processed during this cycle.
   final int newCursor;
 }
 

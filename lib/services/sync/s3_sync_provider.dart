@@ -21,7 +21,11 @@ final class S3SyncProvider implements CloudSyncProvider {
        _httpClient = httpClient ?? HttpClient();
 
   final Uri _endpoint;
+
+  /// Target S3 or R2 bucket name.
   final String bucket;
+
+  /// Bearer access token used for authenticated HTTPS object requests.
   final String accessToken;
   final HttpClient _httpClient;
 

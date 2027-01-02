@@ -7,7 +7,7 @@ abstract final class AppBrand {
   static const String tagline = 'Offline-First Encrypted GST Billing';
 
   /// Semantic release version matching `pubspec.yaml` and installer metadata.
-  static const String version = '1.7.1';
+  static const String version = '1.7.2';
 
   /// Creator and maintainer attribution.
   static const String author = 'Niladri Ash';

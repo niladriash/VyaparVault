@@ -2,29 +2,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/utils/date_format_utils.dart';
 import '../../../core/utils/gst_calculator.dart';
 import '../../../core/utils/indian_currency.dart';
-import '../../../core/utils/validators.dart';
 import '../../../data/models/company_record.dart';
 import '../../../data/models/invoice_record.dart';
 import '../../../data/models/party_record.dart';
 import '../../../data/models/product_record.dart';
 import '../../../data/repositories/company_repo.dart';
 import '../../../data/repositories/invoice_repo.dart';
-import '../../../services/pdf/pdf_export_service.dart';
-import '../../../services/pdf/pdf_invoice_builder.dart';
 import '../../workspace/application/workspace_providers.dart';
 import '../application/invoice_builder_save_helper.dart';
-import '../application/invoice_copies_provider.dart';
-import '../application/invoice_round_off_provider.dart';
-import '../application/invoice_watermark_provider.dart';
-import 'invoice_preview_screen.dart';
 import 'widgets/editable_invoice_line.dart';
 import 'widgets/invoice_builder_charges_card.dart';
 import 'widgets/invoice_builder_controllers.dart';
 import 'widgets/invoice_builder_lines_card.dart';
 import 'widgets/invoice_builder_parties_card.dart';
+import 'widgets/invoice_builder_pdf_actions.dart';
 
 /// Invoice Builder screen supporting Draft creation/editing, live GST math,
 /// Consignee default-receiver auto-fill, Custom items + Save to Master, and
@@ -120,31 +113,10 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     _consigneeId = seed?.consigneeId;
     _placeOfSupply = seed?.placeOfSupply ?? widget.company.stateCode;
 
-    _lines = seedItems.isNotEmpty
-        ? seedItems.map((InvoiceItemRecord item) {
-            final (String poNo, String poDate) =
-                EditableInvoiceLine.splitOrderNoDate(item.orderNoDate);
-            return EditableInvoiceLine(
-              productId: item.productId,
-              isCustom: item.productId == null,
-              poNo: poNo,
-              poDate: poDate.isEmpty
-                  ? ''
-                  : DateFormatUtils.displayDdMmYyyy(poDate),
-              description: item.description,
-              hsnCode: item.hsnCode,
-              qtyText: item.qtyDecimal,
-              unit: item.unit,
-              rateText: IndianCurrency.paiseToDecimal(item.ratePaise)
-                  .toString(),
-              gstPctText: item.gstBps == null
-                  ? ''
-                  : IndianCurrency.formatGstBps(item.gstBps!),
-            );
-          }).toList()
-        : <EditableInvoiceLine>[
-            EditableInvoiceLine(isCustom: widget.products.isEmpty),
-          ];
+    _lines = seedEditableInvoiceLines(
+      seedItems: seedItems,
+      hasMasterProducts: widget.products.isNotEmpty,
+    );
 
     if (!_isReadOnly) {
       _c.addDirtyListener(_markDirty);
@@ -277,48 +249,23 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   Future<void> _previewExisting() async {
     final InvoiceRecord? existing = widget.existing;
     if (existing == null) return;
-    final BuiltInvoicePdf built = await PdfInvoiceBuilder.build(
+    await previewExistingInvoice(
+      context,
+      ref,
       invoice: existing,
       items: widget.existingItems,
-      includeWatermark: ref.read(invoiceWatermarkProvider),
-      copyLabels: ref.read(invoiceCopyModeProvider).labels,
-      roundOffToRupee: ref.read(invoiceRoundOffProvider),
-    );
-    if (!mounted) return;
-    final String safeName = Validators.sanitizeInvoiceFilename(existing.invNo);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => InvoicePreviewScreen(
-          title: 'Preview ${existing.invNo}',
-          pdfBytes: built.bytes,
-          fileName: '$safeName.pdf',
-        ),
-      ),
     );
   }
 
   Future<void> _downloadExisting() async {
     final InvoiceRecord? existing = widget.existing;
     if (existing == null) return;
-    final PdfExportResult? exported = await PdfExportService()
-        .downloadInvoicePdf(
-          invoice: existing,
-          items: widget.existingItems,
-          includeWatermark: ref.read(invoiceWatermarkProvider),
-          copyLabels: ref.read(invoiceCopyModeProvider).labels,
-          roundOffToRupee: ref.read(invoiceRoundOffProvider),
-        );
-    if (exported != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            exported.isDigitallySigned
-                ? 'Signed PDF saved: ${exported.fileName}'
-                : 'Unsigned PDF saved: ${exported.fileName}',
-          ),
-        ),
-      );
-    }
+    await downloadExistingInvoice(
+      context,
+      ref,
+      invoice: existing,
+      items: widget.existingItems,
+    );
   }
 
   @override

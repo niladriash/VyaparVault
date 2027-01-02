@@ -8,15 +8,25 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 /// Shared geometry constants for A4 official letterhead PDFs.
 abstract final class LetterPdfLayout {
+  /// Standard A4 page dimensions in PDF points.
   static const Size a4Size = Size(595.28, 841.89);
+
+  /// Outer page margin in PDF points.
   static const double margin = 38.0;
+
+  /// Reserved height for the bottom micro-footer band.
   static const double footerH = 22.0;
+
+  /// Width of the signature placeholder box.
   static const double sigBoxW = 170.0;
+
+  /// Height of the signature placeholder box.
   static const double sigBoxH = 55.0;
 }
 
 /// Strict monochrome editorial palette and reusable brushes/pens for letters.
 final class LetterPdfPalette {
+  /// Creates a [LetterPdfPalette] with initialized brushes and pens.
   LetterPdfPalette()
     : blackBrush = PdfSolidBrush(black),
       bodyBrush = PdfSolidBrush(bodyInk),
@@ -51,6 +61,7 @@ final class LetterPdfPalette {
 
 /// Font ramp loaded from Windows Calibri with Helvetica fallback.
 final class LetterPdfFonts {
+  /// Creates a [LetterPdfFonts] bundle.
   const LetterPdfFonts({
     required this.companyTitle,
     required this.heading,
@@ -79,6 +90,7 @@ final class LetterPdfFonts {
   final PdfFont footer;
   final PdfFont footerBold;
 
+  /// Selects the matching body font variant for [bold] and [italic] flags.
   PdfFont pick({required bool bold, required bool italic}) {
     if (bold && italic) return bodyBoldItalic;
     if (bold) return bodyBold;
@@ -86,6 +98,7 @@ final class LetterPdfFonts {
     return body;
   }
 
+  /// Loads Windows Calibri TrueType fonts, falling back to Helvetica.
   static LetterPdfFonts load() {
     final File reg = File(r'C:\Windows\Fonts\calibri.ttf');
     final File bold = File(r'C:\Windows\Fonts\calibrib.ttf');

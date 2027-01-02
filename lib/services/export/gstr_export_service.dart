@@ -12,7 +12,10 @@ final class GstrInvoiceBundle {
   /// Creates a [GstrInvoiceBundle].
   const GstrInvoiceBundle({required this.invoice, required this.items});
 
+  /// Invoice header record to export.
   final InvoiceRecord invoice;
+
+  /// Line items belonging to [invoice].
   final List<InvoiceItemRecord> items;
 }
 

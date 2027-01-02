@@ -19,7 +19,11 @@ final class WebDavSyncProvider implements CloudSyncProvider {
        _httpClient = httpClient ?? HttpClient();
 
   final Uri _baseUrl;
+
+  /// Username for HTTPS Basic authentication.
   final String username;
+
+  /// App password for HTTPS Basic authentication.
   final String password;
   final HttpClient _httpClient;
 

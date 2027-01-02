@@ -2,6 +2,19 @@
 
 All notable changes to **VyaparVault** are documented here. Release notes in GitHub Releases and the in-app **Software Updates** dialog are pulled directly from this file.
 
+## [1.7.2] - 2027-01-02
+
+### Security & Stability
+- **Windows CNG Thread Safety:** Marshaled detached `signDigest` completions back to the Flutter platform thread via `WM_APP + 101` (`DscCngBridge::kWmDscResult`) with mutex-guarded queue and `alive` guard.
+- **Buffer Hygiene & Null Checks:** Added `SecureZeroMemory` for DPAPI output and signing digest copies, null-checked `SubjectPublicKeyInfo.Algorithm.pszObjId`, checked the second `CryptEncodeObjectEx` return value, and null-checked `flutter_controller_` on `WM_FONTCHANGE`.
+- **PDF Resource Disposal:** Wrapped `PdfDocument.dispose()` inside `try/finally` across both invoice and letter PDF builders.
+
+### Added & Improved
+- **Invoice Builder Guardrails & Shortcuts:** Added `PopScope` unsaved-changes confirmation dialog, `Ctrl+S` save draft, `Ctrl+P` preview PDF, `selectionNonce` key refresh when re-selecting the same product, per-line `↻` description reset, and batch `Reset N to Master` button.
+- **1-Click Copy HSN:** Converted HSN chip on Products screen into a copy-to-clipboard `ActionChip`.
+- **Modularization (Zero Dart Files >500 Lines):** Extracted 12 focused single-responsibility modules across repositories, invoice/letter/workspace features, backup/export actions, Google OAuth models, and PDF footer helpers.
+- **API Documentation (Stages 3–6):** Added Effective Dart `///` doc comments across `features/settings`, `features/workspace`, `features/invoices`, `features/auth`, `features/letters`, `data/db`, `data/repositories`, and `services/*`.
+
 ## [1.7.1] - 2026-12-31
 
 ### Added

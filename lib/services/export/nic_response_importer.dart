@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'nic_json_helpers.dart';
 
-/// Parsed signed response returned by NIC e-Invoice portal's
-/// **Download Signed JSON** (`SampleJson.json` format).
+/// Parsed signed response returned by the NIC e-Invoice portal.
+///
+/// Matches the **Download Signed JSON** (`SampleJson.json`) format.
 final class NicSignedResponse {
+  /// Creates a [NicSignedResponse].
   const NicSignedResponse({
     required this.irn,
     required this.ackNo,
@@ -16,13 +18,28 @@ final class NicSignedResponse {
     this.ewbValidTill = '',
   });
 
+  /// 64-character Invoice Reference Number assigned by NIC-IRP.
   final String irn;
+
+  /// Portal acknowledgment number.
   final String ackNo;
-  final String ackDate; // DD/MM/YYYY (or DD/MM/YYYY HH:mm:ss)
+
+  /// Acknowledgment date (`DD/MM/YYYY`, or with time when preserved).
+  final String ackDate;
+
+  /// Raw signed QR code JWT payload returned by NIC-IRP.
   final String signedQrCode;
+
+  /// Document / invoice number matched against local invoices.
   final String docNo;
+
+  /// Optional generated e-Way Bill number.
   final String ewbNo;
+
+  /// Optional e-Way Bill generation date.
   final String ewbDt;
+
+  /// Optional e-Way Bill validity expiry timestamp.
   final String ewbValidTill;
 }
 

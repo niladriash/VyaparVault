@@ -13,6 +13,7 @@ final class BackupIntegrityException implements Exception {
   /// Creates a [BackupIntegrityException].
   const BackupIntegrityException(this.message);
 
+  /// Human-readable error explaining why backup verification failed.
   final String message;
 
   @override

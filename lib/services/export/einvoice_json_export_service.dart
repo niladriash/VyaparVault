@@ -3,9 +3,13 @@ import 'nic_json_helpers.dart';
 
 /// Bundle pairing an invoice header with its line items for bulk NIC exports.
 final class InvoiceExportBundle {
+  /// Creates an [InvoiceExportBundle].
   const InvoiceExportBundle({required this.invoice, required this.items});
 
+  /// Invoice header record to export.
   final InvoiceRecord invoice;
+
+  /// Line items belonging to [invoice].
   final List<InvoiceItemRecord> items;
 }
 

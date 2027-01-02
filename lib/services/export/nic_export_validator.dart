@@ -7,6 +7,7 @@ import 'nic_json_helpers.dart';
 
 /// Result returned by [NicExportValidator] before saving a NIC bulk JSON file.
 final class NicValidationResult {
+  /// Creates a [NicValidationResult].
   const NicValidationResult({
     this.errors = const <String>[],
     this.warnings = const <String>[],
@@ -18,11 +19,13 @@ final class NicValidationResult {
   /// Non-blocking advisories (e.g., optional Buyer PIN missing).
   final List<String> warnings;
 
+  /// Whether no blocking validation errors were detected.
   bool get isValid => errors.isEmpty;
 }
 
 /// Optional transport details checked when validating e-Way Bill exports.
 final class EwayTransportContext {
+  /// Creates an [EwayTransportContext].
   const EwayTransportContext({
     this.docType = 'INV',
     this.transMode = 1,
@@ -34,22 +37,44 @@ final class EwayTransportContext {
     this.transDistance = 0,
   });
 
-  final String docType; // 'INV', 'CRN', 'DBN'
-  final int transMode; // 1=Road, 2=Rail, 3=Air, 4=Ship
+  /// Document type code (`'INV'`, `'CRN'`, or `'DBN'`).
+  final String docType;
+
+  /// Transport mode (`1` = Road, `2` = Rail, `3` = Air, `4` = Ship).
+  final int transMode;
+
+  /// Optional transporter GSTIN/ID for Part-A-only generation.
   final String transId;
+
+  /// Vehicle registration number for road transport.
   final String vehicleNo;
-  final String vehicleType; // 'R' Regular, 'O' ODC
+
+  /// Vehicle type code (`'R'` Regular, `'O'` ODC).
+  final String vehicleType;
+
+  /// Transport document number (LR / RR / AWB / BOL).
   final String transDocNo;
+
+  /// Transport document date (`DD/MM/YYYY`).
   final String transDocDate;
+
+  /// Approximate transport distance in kilometers.
   final int transDistance;
 }
 
 /// Pre-export validator enforcing official **NIC e-Invoice v1.1** and **e-Way
 /// Bill v1.0.0621** rules before generating JSON files.
 abstract final class NicExportValidator {
+  /// Maximum line items permitted per NIC e-Invoice.
   static const int maxItemsPerInvoice = 1000;
-  static const int maxJsonBytes = 2 * 1024 * 1024; // 2 MB
+
+  /// Maximum bulk JSON payload size in bytes (2 MB).
+  static const int maxJsonBytes = 2 * 1024 * 1024;
+
+  /// Maximum allowed e-Way Bill transport distance in kilometers.
   static const int maxEwbDistanceKm = 4000;
+
+  /// Maximum allowed distance when origin and destination share a PIN code.
   static const int maxSamePinDistanceKm = 100;
 
   /// Validates [bundles] against NIC e-Invoice (and optional e-Way Bill) rules.
