@@ -1,40 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/rich_text_parser.dart';
+import 'rich_format_run.dart';
 
-/// Character-range inline formatting span stored parallel to plain visible text.
-final class RichFormatRun {
-  /// Creates a [RichFormatRun].
-  const RichFormatRun({
-    required this.start,
-    required this.end,
-    this.bold = false,
-    this.italic = false,
-    this.underline = false,
-  });
-
-  final int start;
-  final int end;
-  final bool bold;
-  final bool italic;
-  final bool underline;
-
-  bool get hasStyle => bold || italic || underline;
-
-  RichFormatRun copyWith({
-    int? start,
-    int? end,
-    bool? bold,
-    bool? italic,
-    bool? underline,
-  }) => RichFormatRun(
-    start: start ?? this.start,
-    end: end ?? this.end,
-    bold: bold ?? this.bold,
-    italic: italic ?? this.italic,
-    underline: underline ?? this.underline,
-  );
-}
+export 'rich_format_run.dart' show RichFormatRun;
 
 /// True WYSIWYG [TextEditingController] that renders **bold**, *italic*,
 /// <u>underline</u>, headings, and lists live inside the editor with **zero
@@ -50,9 +19,11 @@ class RichTextEditingController extends TextEditingController {
   final Set<int> _headingLines = <int>{};
   String _prevText = '';
 
-  // Active typing toggles (used when selection is collapsed).
+  /// Whether newly typed text inherits bold styling when selection is collapsed.
   bool activeBold = false;
+  /// Whether newly typed text inherits italic styling when selection is collapsed.
   bool activeItalic = false;
+  /// Whether newly typed text inherits underline styling when selection is collapsed.
   bool activeUnderline = false;
 
   /// Current immutable snapshot of active formatting runs.
@@ -108,7 +79,7 @@ class RichTextEditingController extends TextEditingController {
     }
 
     final String plain = out.toString();
-    _runs = _normalizeRuns(nextRuns, plain.length);
+    _runs = normalizeRichFormatRuns(nextRuns, plain.length);
     _headingLines
       ..clear()
       ..addAll(nextHeadings);
@@ -369,7 +340,7 @@ class RichTextEditingController extends TextEditingController {
         rebuilt.add(seg);
       }
     }
-    _runs = _normalizeRuns(rebuilt, text.length);
+    _runs = normalizeRichFormatRuns(rebuilt, text.length);
   }
 
   void _toggleLinePrefix(String prefix) {
@@ -491,7 +462,7 @@ class RichTextEditingController extends TextEditingController {
         ),
       );
     }
-    _runs = _normalizeRuns(shifted, newText.length);
+    _runs = normalizeRichFormatRuns(shifted, newText.length);
   }
 
   String _serializeRange(int start, int end, {bool omitBold = false}) {
@@ -523,37 +494,5 @@ class RichTextEditingController extends TextEditingController {
       sb.write(text.substring(cursor, end));
     }
     return sb.toString();
-  }
-
-  static List<RichFormatRun> _normalizeRuns(
-    List<RichFormatRun> input,
-    int maxLen,
-  ) {
-    final List<RichFormatRun> cleaned = input
-        .map(
-          (RichFormatRun r) => r.copyWith(
-            start: r.start.clamp(0, maxLen),
-            end: r.end.clamp(0, maxLen),
-          ),
-        )
-        .where((RichFormatRun r) => r.end > r.start && r.hasStyle)
-        .toList()
-      ..sort((RichFormatRun a, RichFormatRun b) => a.start.compareTo(b.start));
-
-    final List<RichFormatRun> merged = <RichFormatRun>[];
-    for (final RichFormatRun r in cleaned) {
-      if (merged.isNotEmpty) {
-        final RichFormatRun prev = merged.last;
-        if (prev.end == r.start &&
-            prev.bold == r.bold &&
-            prev.italic == r.italic &&
-            prev.underline == r.underline) {
-          merged[merged.length - 1] = prev.copyWith(end: r.end);
-          continue;
-        }
-      }
-      merged.add(r);
-    }
-    return merged;
   }
 }

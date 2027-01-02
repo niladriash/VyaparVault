@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Clean scrollable renderer for full GitHub Release Markdown changelogs
-/// (headings, bullet lists, inline bold/code, and links) — never truncates.
+/// Scrollable renderer for GitHub Release Markdown changelogs.
+///
+/// Supports headings, bullet lists, inline bold/code, and links without
+/// truncating release notes.
 class ChangelogView extends StatelessWidget {
   /// Creates a [ChangelogView].
   const ChangelogView({
@@ -10,7 +12,10 @@ class ChangelogView extends StatelessWidget {
     super.key,
   });
 
+  /// Raw Markdown changelog text to display.
   final String markdown;
+
+  /// Maximum scrollable viewport height in logical pixels.
   final double maxHeight;
 
   @override

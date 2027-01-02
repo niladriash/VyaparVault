@@ -60,18 +60,20 @@ final FutureProvider<AppDatabase?> appDatabaseProvider =
       return db;
     });
 
-/// Repository providers derived from the active [appDatabaseProvider].
+/// Provides [SyncOutboxRepo] for the active database, or `null` when locked.
 final Provider<SyncOutboxRepo?> syncOutboxRepoProvider =
     Provider<SyncOutboxRepo?>((Ref ref) {
       final AppDatabase? db = ref.watch(appDatabaseProvider).value;
       return db == null ? null : SyncOutboxRepo(db);
     });
 
+/// Provides [AuditRepo] for the active database, or `null` when locked.
 final Provider<AuditRepo?> auditRepoProvider = Provider<AuditRepo?>((Ref ref) {
   final AppDatabase? db = ref.watch(appDatabaseProvider).value;
   return db == null ? null : AuditRepo(db);
 });
 
+/// Provides [CompanyRepo] for the active database, or `null` when locked.
 final Provider<CompanyRepo?> companyRepoProvider = Provider<CompanyRepo?>((
   Ref ref,
 ) {
@@ -83,6 +85,7 @@ final Provider<CompanyRepo?> companyRepoProvider = Provider<CompanyRepo?>((
   return CompanyRepo(db, outbox);
 });
 
+/// Provides [PartyRepo] for the active database, or `null` when locked.
 final Provider<PartyRepo?> partyRepoProvider = Provider<PartyRepo?>((Ref ref) {
   final AppDatabase? db = ref.watch(appDatabaseProvider).value;
   final SyncOutboxRepo? outbox = ref.watch(syncOutboxRepoProvider);
@@ -92,6 +95,7 @@ final Provider<PartyRepo?> partyRepoProvider = Provider<PartyRepo?>((Ref ref) {
   return PartyRepo(db, outbox);
 });
 
+/// Provides [ProductRepo] for the active database, or `null` when locked.
 final Provider<ProductRepo?> productRepoProvider = Provider<ProductRepo?>((
   Ref ref,
 ) {
@@ -103,6 +107,7 @@ final Provider<ProductRepo?> productRepoProvider = Provider<ProductRepo?>((
   return ProductRepo(db, outbox);
 });
 
+/// Provides [InvoiceRepo] for the active database, or `null` when locked.
 final Provider<InvoiceRepo?> invoiceRepoProvider = Provider<InvoiceRepo?>((
   Ref ref,
 ) {
@@ -127,14 +132,16 @@ final Provider<InvoiceRepo?> invoiceRepoProvider = Provider<InvoiceRepo?>((
   );
 });
 
-/// Incremented whenever master tables mutate so dependent queries refresh.
+/// Revision counter bumped when persisted data mutates so queries refresh.
 final class DataRevisionNotifier extends Notifier<int> {
   @override
   int build() => 0;
 
+  /// Increments the revision counter to invalidate dependent providers.
   void bump() => state = state + 1;
 }
 
+/// Provides the current mutation revision counter for workspace queries.
 final NotifierProvider<DataRevisionNotifier, int> dataRevisionProvider =
     NotifierProvider<DataRevisionNotifier, int>(DataRevisionNotifier.new);
 
@@ -143,9 +150,11 @@ final class ActiveCompanyIdNotifier extends Notifier<String?> {
   @override
   String? build() => null;
 
+  /// Sets the active company ID to [companyId].
   void select(String? companyId) => state = companyId;
 }
 
+/// Provides the selected active company ID, or `null` to use the default.
 final NotifierProvider<ActiveCompanyIdNotifier, String?>
 activeCompanyIdProvider =
     NotifierProvider<ActiveCompanyIdNotifier, String?>(

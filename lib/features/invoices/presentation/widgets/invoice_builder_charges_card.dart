@@ -37,26 +37,67 @@ class InvoiceBuilderChargesCard extends ConsumerWidget {
     required this.onRecalculate,
   });
 
+  /// Live exact-paise GST calculation result.
   final GstCalculationResult calc;
+
+  /// Current forwarding charge calculation mode.
   final FwdMode fwdMode;
+
+  /// Explicit tax type override, or `null` for automatic place-of-supply logic.
   final TaxType? taxTypeOverride;
+
+  /// Forwarding charge rate input controller.
   final TextEditingController fwdRateCtrl;
+
+  /// Freight charge input controller.
   final TextEditingController frtCtrl;
+
+  /// Header GST percentage input controller.
   final TextEditingController gstPctCtrl;
+
+  /// Packing note input controller.
   final TextEditingController packingCtrl;
+
+  /// Enclosures note input controller.
   final TextEditingController enclosuresCtrl;
+
+  /// Mode or terms of payment input controller.
   final TextEditingController paymentTermsCtrl;
+
+  /// Reference number and date input controller.
   final TextEditingController referenceCtrl;
+
+  /// Dispatched-through transporter input controller.
   final TextEditingController dispatchedThroughCtrl;
+
+  /// Delivery destination input controller.
   final TextEditingController destinationCtrl;
+
+  /// Terms of delivery input controller.
   final TextEditingController deliveryTermsCtrl;
+
+  /// Optional NIC e-Invoice IRN input controller.
   final TextEditingController irnCtrl;
+
+  /// Optional NIC e-Invoice acknowledgment number controller.
   final TextEditingController ackNoCtrl;
+
+  /// Optional NIC e-Invoice acknowledgment date controller.
   final TextEditingController ackDateCtrl;
+
+  /// Optional NIC e-Invoice signed QR string controller.
   final TextEditingController signedQrCtrl;
+
+  /// Whether inputs are disabled for a finalized (`SIGNED`) invoice.
   final bool isReadOnly;
+
+  /// Callback invoked when forwarding mode changes.
   final ValueChanged<FwdMode> onFwdModeChanged;
+
+  /// Callback invoked when the manual tax type override changes.
   final ValueChanged<TaxType?> onTaxTypeOverrideChanged;
+
+  /// Callback invoked to recompute live totals after charge or tax edits.
   final VoidCallback onRecalculate;
 
   Widget _summaryRow(

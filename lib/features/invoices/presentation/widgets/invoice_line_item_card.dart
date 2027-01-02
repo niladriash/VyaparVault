@@ -22,15 +22,34 @@ class InvoiceLineItemCard extends StatelessWidget {
     required this.onProductSelected,
   });
 
+  /// Zero-based position of this line item inside the invoice.
   final int index;
+
+  /// Mutable form state backing this line item card.
   final EditableInvoiceLine line;
+
+  /// Precomputed taxable line amount in integer paise.
   final int amountPaise;
+
+  /// Available master products for dropdown selection.
   final List<ProductRecord> products;
+
+  /// Whether inputs are disabled for a finalized (`SIGNED`) invoice.
   final bool isReadOnly;
+
+  /// Whether the remove-line button should be offered.
   final bool canRemove;
+
+  /// Header GST percentage hint shown when per-line GST is blank.
   final String defaultGstHint;
+
+  /// Callback invoked when any field affecting totals or state changes.
   final VoidCallback onChanged;
+
+  /// Callback invoked when the user removes this line.
   final VoidCallback onRemove;
+
+  /// Callback invoked when a master [ProductRecord] is chosen.
   final ValueChanged<ProductRecord> onProductSelected;
 
   Future<void> _pickPoDate(BuildContext context) async {
@@ -173,15 +192,51 @@ class InvoiceLineItemCard extends StatelessWidget {
                     line.description = line.effectiveDescription;
                   },
                 ),
-              ] else
-                TextFormField(
-                  key: ValueKey<String>('desc_${index}_${line.productId}'),
-                  initialValue: line.description,
-                  enabled: !isReadOnly,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Description'),
-                  onChanged: (String v) => line.description = v,
+              ] else ...<Widget>[
+                Builder(
+                  builder: (BuildContext context) {
+                    ProductRecord? matched;
+                    for (final ProductRecord p in products) {
+                      if (p.id == line.productId) {
+                        matched = p;
+                        break;
+                      }
+                    }
+                    final bool differsFromMaster =
+                        !isReadOnly &&
+                        matched != null &&
+                        line.description.trim() != matched.displayName.trim();
+                    return TextFormField(
+                      key: ValueKey<String>(
+                        'desc_${index}_${line.productId}_${line.selectionNonce}',
+                      ),
+                      initialValue: line.description,
+                      enabled: !isReadOnly,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: 'Description',
+                        helperText: differsFromMaster
+                            ? 'Differs from master — click ↻ to use Product Name - (Specs)'
+                            : null,
+                        suffixIcon: differsFromMaster
+                            ? IconButton(
+                                tooltip: 'Reset to Product Name - (Specs)',
+                                icon: const Icon(Icons.sync, size: 18),
+                                onPressed: () {
+                                  line.selectionNonce += 1;
+                                  line.shortName = matched!.shortName;
+                                  line.specs = matched.specs;
+                                  line.description = matched.displayName;
+                                  onChanged();
+                                },
+                              )
+                            : null,
+                      ),
+                      onChanged: (String v) => line.description = v,
+                    );
+                  },
                 ),
+              ],
               const SizedBox(height: 8),
               Wrap(
                 spacing: 10,
@@ -277,7 +332,9 @@ class InvoiceLineItemCard extends StatelessWidget {
                       enabled: !isReadOnly,
                       decoration: InputDecoration(
                         labelText: 'GST %',
-                        hintText: defaultGstHint.isEmpty ? '18' : defaultGstHint,
+                        hintText: defaultGstHint.isEmpty
+                            ? '18'
+                            : defaultGstHint,
                       ),
                       onChanged: (String v) {
                         line.gstPctText = v;

@@ -4,6 +4,7 @@
 /// log entries cannot be mutated or deleted even if application guards are
 /// bypassed.
 abstract final class DbTriggers {
+  /// Ordered `CREATE TRIGGER` statements enforcing DB-level immutability.
   static const List<String> createStatements = <String>[
     '''
 CREATE TRIGGER IF NOT EXISTS trg_invoices_immutable_update

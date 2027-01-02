@@ -17,9 +17,11 @@ final class _TourStep {
   final List<String> tips;
 }
 
-/// Interactive step-by-step Quick Tour shown once after first-run setup (and
-/// replayable anytime from the User Guide screen).
+/// Interactive step-by-step tour shown once after first-run setup.
+///
+/// Can be replayed anytime from the User Guide screen.
 class QuickTourDialog extends StatefulWidget {
+  /// Creates a [QuickTourDialog].
   const QuickTourDialog({super.key});
 
   /// Opens the interactive Quick Tour modal.

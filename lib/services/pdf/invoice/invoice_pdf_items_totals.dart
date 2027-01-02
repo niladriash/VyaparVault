@@ -7,6 +7,7 @@ import '../../../core/constants/indian_states.dart';
 import '../../../core/utils/indian_currency.dart';
 import '../../../core/utils/indian_words.dart';
 import '../../../data/models/invoice_record.dart';
+import 'invoice_pdf_footer.dart';
 import 'invoice_pdf_theme.dart';
 
 /// Draws Bands 4–7 (line items table, bank & totals, words, declaration & sig box).
@@ -437,99 +438,20 @@ abstract final class InvoicePdfItemsTotals {
     required int totalPages,
     required InvoicePdfFonts fonts,
     required InvoicePdfPalette palette,
-  }) {
-    g.drawLine(palette.rulePen, Offset(0, band7Y), Offset(width, band7Y));
-    final double sigColW = InvoicePdfLayout.signatureBoxWidth + (_pad * 2);
-    final double declColW = width - sigColW;
-    final String declaration = InvoicePdfHelpers.str(seller, 'declaration').trim();
-    final String signatoryTitle = InvoicePdfHelpers.str(
-      seller,
-      'signatory_title',
-    ).trim();
-
-    g.drawLine(
-      palette.hairPen,
-      Offset(declColW, band7Y),
-      Offset(declColW, docH),
-    );
-    g.drawString(
-      'DECLARATION',
-      fonts.section,
-      brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 8, declColW - (_pad * 2), 10),
-    );
-    g.drawString(
-      declaration,
-      fonts.small,
-      brush: palette.darkBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 20, declColW - (_pad * 2), 40),
-    );
-    g.drawString(
-      'Packing    : ${InvoicePdfHelpers.orDash(invoice.packingNote)}',
-      fonts.smallBold,
-      brush: palette.darkBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 58, declColW - (_pad * 2), 13),
-    );
-    g.drawString(
-      'Enclosures : ${InvoicePdfHelpers.orDash(invoice.enclosures)}',
-      fonts.smallBold,
-      brush: palette.darkBrush,
-      bounds: Rect.fromLTWH(_pad, band7Y + 72, declColW - (_pad * 2), 13),
-    );
-
-    final double sigLeft = width - InvoicePdfLayout.signatureBoxWidth - _pad;
-    final double forHeight = InvoicePdfHelpers.measureHeight(
-      'For $sellerName',
-      fonts.bodyBold,
-      InvoicePdfLayout.signatureBoxWidth,
-    ).clamp(13.0, 26.0);
-    g.drawString(
-      'For $sellerName',
-      fonts.bodyBold,
-      brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(declColW + 6, band7Y + 8, sigColW - 12, forHeight),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-
-    final Rect sigBounds = Rect.fromLTWH(
-      sigLeft,
-      band7Y + 10 + forHeight,
-      InvoicePdfLayout.signatureBoxWidth,
-      InvoicePdfLayout.signatureBoxHeight,
-    );
-    final PdfPen guidePen = PdfPen(InvoicePdfPalette.borderSubtle, width: 0.65)
-      ..dashStyle = PdfDashStyle.dash;
-    g.drawRectangle(pen: guidePen, bounds: sigBounds);
-
-    g.drawString(
-      signatoryTitle,
-      fonts.bodyBold,
-      brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(
-        sigLeft,
-        sigBounds.bottom + 5,
-        InvoicePdfLayout.signatureBoxWidth,
-        (band7H - (sigBounds.bottom - band7Y) - 6).clamp(12.0, 22.0),
-      ),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-
-    g.drawString(
-      'Computer Generated GST Tax Invoice  •  All dates in DD/MM/YYYY format',
-      fonts.footer,
-      brush: palette.mutedBrush,
-      bounds: Rect.fromLTWH(2, docH + 4, width * 0.75, 11),
-    );
-    g.drawString(
-      'Page $pageNumber of $totalPages',
-      fonts.footer,
-      brush: palette.mutedBrush,
-      bounds: Rect.fromLTWH(width * 0.75, docH + 4, width * 0.25 - 2, 11),
-      format: PdfStringFormat(alignment: PdfTextAlignment.right),
-    );
-
-    return sigBounds;
-  }
+  }) => drawInvoiceDeclarationAndFooter(
+    g: g,
+    invoice: invoice,
+    seller: seller,
+    sellerName: sellerName,
+    band7Y: band7Y,
+    band7H: band7H,
+    docH: docH,
+    width: width,
+    pageNumber: pageNumber,
+    totalPages: totalPages,
+    fonts: fonts,
+    palette: palette,
+  );
 
   static int _computeRoundOffPaise(int netPaise) {
     final int rem = netPaise % 100;

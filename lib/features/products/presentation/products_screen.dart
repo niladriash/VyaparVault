@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -132,9 +133,28 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
                             Text(product.displayName),
-                            Chip(
+                            ActionChip(
+                              avatar: const Icon(
+                                Icons.content_copy_outlined,
+                                size: 14,
+                              ),
                               label: Text('HSN ${product.hsnCode}'),
+                              tooltip: 'Copy HSN code',
                               visualDensity: VisualDensity.compact,
+                              onPressed: () async {
+                                final String hsn = product.hsnCode.trim();
+                                await Clipboard.setData(
+                                  ClipboardData(text: hsn),
+                                );
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Copied HSN $hsn'),
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              },
                             ),
                             if (product.companyId == null)
                               const Chip(

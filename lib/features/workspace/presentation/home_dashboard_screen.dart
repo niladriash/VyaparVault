@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_brand.dart';
 import '../../../core/utils/date_format_utils.dart';
 import '../../../core/utils/indian_currency.dart';
 import '../../../data/models/company_record.dart';
@@ -13,6 +12,7 @@ import '../../../services/pdf/pdf_export_service.dart';
 import '../../invoices/presentation/invoice_builder_screen.dart';
 import '../../settings/presentation/user_guide_screen.dart';
 import '../application/workspace_providers.dart';
+import 'home_dashboard_cards.dart';
 
 /// Executive Home dashboard showing active company summary, KPI totals,
 /// quick actions, onboarding checklist, and recent invoices.
@@ -80,21 +80,21 @@ class HomeDashboardScreen extends ConsumerWidget {
               spacing: 14,
               runSpacing: 14,
               children: <Widget>[
-                _KpiCard(
+                HomeKpiCard(
                   width: cardW,
                   icon: Icons.receipt_long_outlined,
                   label: 'Total Invoices',
                   value: '${invoices.length}',
                   subtitle: '$signedCount signed • $draftCount draft',
                 ),
-                _KpiCard(
+                HomeKpiCard(
                   width: cardW,
                   icon: Icons.currency_rupee_outlined,
                   label: 'Total Billed',
                   value: '₹ ${IndianCurrency.formatPaise(totalNetPaise)}',
                   subtitle: 'FY ${company.currentFy}',
                 ),
-                _KpiCard(
+                HomeKpiCard(
                   width: cardW,
                   icon: Icons.account_balance_outlined,
                   label: 'Total GST',
@@ -103,7 +103,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                       ? 'FY ${company.currentFy} • IGST + CGST + SGST'
                       : 'FY ${company.currentFy} ($fyInvoiceCount inv)',
                 ),
-                _KpiCard(
+                HomeKpiCard(
                   width: cardW,
                   icon: Icons.folder_copy_outlined,
                   label: 'Masters',
@@ -142,55 +142,7 @@ class HomeDashboardScreen extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: <Widget>[
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Image.asset(
-                      'assets/icon/app_icon.png',
-                      width: 52,
-                      height: 52,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            'Welcome to ${AppBrand.name}',
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            AppBrand.tagline,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Get started by creating your first seller company profile.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => onNavigate(2),
-                  icon: const Icon(Icons.business_outlined),
-                  label: const Text('Add First Company'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        HomeEmptyWelcomeCard(onAddCompany: () => onNavigate(2)),
         const SizedBox(height: 20),
         _buildChecklistCard(
           theme,
@@ -499,68 +451,5 @@ class HomeDashboardScreen extends ConsumerWidget {
         SnackBar(content: Text('PDF saved: ${exported.fileName}')),
       );
     }
-  }
-}
-
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
-    required this.width,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.subtitle,
-  });
-
-  final double width;
-  final IconData icon;
-  final String label;
-  final String value;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-
-    return SizedBox(
-      width: width,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Icon(icon, size: 18, color: colors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                value,
-                style: theme.textTheme.titleLarge,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

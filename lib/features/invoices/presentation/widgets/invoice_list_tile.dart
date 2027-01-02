@@ -19,8 +19,13 @@ class InvoiceListTile extends ConsumerWidget {
     required this.einvoiceEnabled,
   });
 
+  /// Seller company owning [invoice].
   final CompanyRecord company;
+
+  /// Invoice record summarized by this card.
   final InvoiceRecord invoice;
+
+  /// Whether optional e-Invoice (`>₹5 Cr`) menu actions are shown.
   final bool einvoiceEnabled;
 
   @override

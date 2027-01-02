@@ -9,12 +9,15 @@ import '../../../core/constants/app_changelog.dart';
 import '../../../services/update/update_service.dart';
 import 'changelog_view.dart';
 
-/// Card allowing users to check GitHub Releases for newer versions, download
-/// the Windows installer with SHA-256 verification, and launch the upgrade.
+/// Card for checking, verifying, and installing GitHub Release updates.
+///
+/// Downloads the Windows installer, checks its SHA-256 hash against
+/// `SHA256SUMS.txt`, and launches the upgrade before closing the app.
 class SoftwareUpdateCard extends StatefulWidget {
   /// Creates a [SoftwareUpdateCard].
   const SoftwareUpdateCard({this.updateService, super.key});
 
+  /// Optional override for update checks and downloads (used in tests).
   final UpdateService? updateService;
 
   @override
@@ -130,6 +133,8 @@ class _SoftwareUpdateCardState extends State<SoftwareUpdateCard> {
         _statusMessage =
             'Installer launched for ${release.tagName}. Closing app to complete upgrade...';
       });
+      // Wait briefly for the OS shell to launch setup before releasing the
+      // single-instance mutex on exit.
       await Future<void>.delayed(const Duration(milliseconds: 450));
       if (Platform.isWindows) {
         exit(0);

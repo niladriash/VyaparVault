@@ -1,5 +1,20 @@
 /// Block kinds supported by [RichTextParser] for company letterhead PDFs.
-enum LetterBlockKind { heading, bullet, numbered, paragraph, spacer }
+enum LetterBlockKind {
+  /// Section heading line rendered bold and slightly larger.
+  heading,
+
+  /// Bulleted list item prefixed with `•`.
+  bullet,
+
+  /// Numbered list item prefixed with its ordinal marker.
+  numbered,
+
+  /// Standard body text paragraph.
+  paragraph,
+
+  /// Vertical blank-line spacing between blocks.
+  spacer,
+}
 
 /// Inline style span inside a parsed [LetterBlock].
 final class LetterTextSpan {
@@ -11,13 +26,20 @@ final class LetterTextSpan {
     this.underline = false,
   });
 
+  /// Visible literal text for this span.
   final String text;
+
+  /// Whether bold weight applies.
   final bool bold;
+
+  /// Whether italic slant applies.
   final bool italic;
+
+  /// Whether underline decoration applies.
   final bool underline;
 }
 
-/// Parsed paragraph/list/heading block ready for PDF rendering.
+/// Parsed paragraph, list, or heading block ready for PDF rendering.
 final class LetterBlock {
   /// Creates a [LetterBlock].
   const LetterBlock({
@@ -26,8 +48,13 @@ final class LetterBlock {
     this.listPrefix = '',
   });
 
+  /// Structural kind of this block.
   final LetterBlockKind kind;
+
+  /// Ordered inline styled text spans composing this block.
   final List<LetterTextSpan> spans;
+
+  /// Prefix marker for list items (`•` or `1.`), empty otherwise.
   final String listPrefix;
 
   /// Flattened plain text (useful for measurement and tests).

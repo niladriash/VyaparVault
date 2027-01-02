@@ -1,17 +1,13 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/date_format_utils.dart';
-import '../../../core/utils/validators.dart';
 import '../../../core/widgets/date_picker_field.dart';
 import '../../../data/models/company_record.dart';
-import '../../../data/models/party_record.dart';
-import '../../../services/dsc/dsc_provider.dart';
 import '../../../services/pdf/pdf_letter_builder.dart';
-import '../../invoices/presentation/invoice_preview_screen.dart';
 import '../../workspace/application/workspace_providers.dart';
+import '../application/letter_actions.dart';
 import 'rich_text_editing_controller.dart';
 
 /// Official Company Letterhead editor with a **true WYSIWYG** rich-text editor
@@ -88,47 +84,13 @@ class _LettersScreenState extends ConsumerState<LettersScreen> {
   }
 
   Future<void> _pickRecipientFromParty() async {
-    final List<PartyRecord> parties = await ref.read(
-      activePartiesProvider.future,
+    final String? formatted = await LetterActions.pickRecipientBlock(
+      context,
+      ref,
     );
-    if (!mounted) return;
-    if (parties.isEmpty) {
-      _snack('No parties found yet. Add a party first or type manually.');
-      return;
+    if (formatted != null && mounted) {
+      setState(() => _recipientCtrl.text = formatted);
     }
-    final PartyRecord? chosen = await showDialog<PartyRecord>(
-      context: context,
-      builder: (BuildContext ctx) => SimpleDialog(
-        title: const Text('Select Recipient Party'),
-        children: parties
-            .map(
-              (PartyRecord p) => SimpleDialogOption(
-                onPressed: () => Navigator.of(ctx).pop(p),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(p.name, style: Theme.of(ctx).textTheme.bodyMedium),
-                    Text(
-                      '${p.stateName} (${p.stateCode})'
-                      '${p.railwayDivision.isNotEmpty ? ' • ${p.railwayDivision}' : ''}',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            )
-            .toList(growable: false),
-      ),
-    );
-    if (chosen == null) return;
-    final String formatted = <String>[
-      chosen.name,
-      if (chosen.address.trim().isNotEmpty) chosen.address.trim(),
-      '${chosen.stateName} (${chosen.stateCode})',
-      if (chosen.railwayDivision.trim().isNotEmpty)
-        'Railway Division: ${chosen.railwayDivision.trim()}',
-    ].join('\n');
-    setState(() => _recipientCtrl.text = formatted);
   }
 
   LetterDocumentInput _buildInput(CompanyRecord company) => LetterDocumentInput(
@@ -143,122 +105,39 @@ class _LettersScreenState extends ConsumerState<LettersScreen> {
     template: _template,
   );
 
-  String _fileStem() {
-    final String ref = _refNoCtrl.text.trim();
-    if (ref.isNotEmpty) {
-      return Validators.sanitizeInvoiceFilename('Letter_$ref');
-    }
-    return Validators.sanitizeInvoiceFilename(
-      'Letter_${DateFormatUtils.todayDdMmYyyy().replaceAll('/', '-')}',
-    );
-  }
-
-  Future<void> _preview(CompanyRecord company) async {
+  Future<void> _runBusy(Future<void> Function() action) async {
     setState(() => _busy = true);
     try {
-      final BuiltLetterPdf built = await PdfLetterBuilder.build(
-        _buildInput(company),
-      );
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => InvoicePreviewScreen(
-            title: 'Letterhead Preview (${_template.label})',
-            pdfBytes: built.bytes,
-            fileName: '${_fileStem()}.pdf',
-          ),
-        ),
-      );
+      await action();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _downloadUnsigned(CompanyRecord company) async {
-    setState(() => _busy = true);
-    try {
-      final BuiltLetterPdf built = await PdfLetterBuilder.build(
-        _buildInput(company),
-      );
-      final String fileName = '${_fileStem()}.pdf';
-      final Uri? saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: built.bytes,
-        mimeType: 'application/pdf',
-        dialogTitle: 'Download Letter PDF (Print, Sign & Stamp)',
-      );
-      if (saved != null && mounted) {
-        _snack('Letter saved: $fileName');
-      }
-    } catch (e) {
-      if (mounted) _snack('PDF export failed: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  Future<void> _preview(CompanyRecord company) => _runBusy(
+    () => LetterActions.preview(
+      context,
+      input: _buildInput(company),
+      refNo: _refNoCtrl.text,
+    ),
+  );
 
-  Future<void> _signAndDownloadDsc(CompanyRecord company) async {
-    final DscProvider dsc = ref.read(dscProviderProvider);
-    if (!dsc.isSupported) {
-      _snack(
-        'Hardware eMudhra DSC signing is only available on Windows. '
-        'Use Download PDF to print, sign & stamp manually.',
-      );
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      final List<DscCertificate> certs = await dsc.listCertificates();
-      if (!mounted) return;
-      if (certs.isEmpty) {
-        _snack('No valid signing certificate found. Insert eMudhra USB token.');
-        return;
-      }
-      final DscCertificate? selected = await showDialog<DscCertificate>(
-        context: context,
-        builder: (BuildContext ctx) => SimpleDialog(
-          title: const Text('Select eMudhra Certificate'),
-          children: certs
-              .map(
-                (DscCertificate c) => SimpleDialogOption(
-                  onPressed: () => Navigator.of(ctx).pop(c),
-                  child: Text(c.subjectCommonName),
-                ),
-              )
-              .toList(growable: false),
-        ),
-      );
-      if (selected == null) return;
+  Future<void> _downloadUnsigned(CompanyRecord company) => _runBusy(
+    () => LetterActions.downloadUnsigned(
+      context,
+      input: _buildInput(company),
+      refNo: _refNoCtrl.text,
+    ),
+  );
 
-      final BuiltLetterPdf built = await PdfLetterBuilder.build(
-        _buildInput(company),
-      );
-      final Uint8List signedBytes = await PdfLetterBuilder.signWithDsc(
-        built: built,
-        dscProvider: dsc,
-        certificate: selected,
-        subject: _subjectCtrl.text,
-      );
-      final String fileName = '${_fileStem()}_signed.pdf';
-      final Uri? saved = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: signedBytes,
-        mimeType: 'application/pdf',
-        dialogTitle: 'Save Digitally Signed Letter PDF',
-      );
-      if (saved != null && mounted) {
-        _snack('Signed letter saved: $fileName');
-      }
-    } catch (e) {
-      if (mounted) _snack('DSC signing failed: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _snack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
+  Future<void> _signAndDownloadDsc(CompanyRecord company) => _runBusy(
+    () => LetterActions.signAndDownloadDsc(
+      context,
+      ref,
+      input: _buildInput(company),
+      refNo: _refNoCtrl.text,
+    ),
+  );
 
   Widget _toolbarButton({
     required IconData icon,

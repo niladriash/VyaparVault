@@ -69,61 +69,65 @@ abstract final class PdfInvoiceBuilder {
     );
 
     final PdfDocument document = PdfDocument();
-    document.pageSettings
-      ..size = InvoicePdfLayout.a4Size
-      ..margins.all = InvoicePdfLayout.margin;
+    try {
+      document.pageSettings
+        ..size = InvoicePdfLayout.a4Size
+        ..margins.all = InvoicePdfLayout.margin;
 
-    final InvoicePdfFonts fonts = InvoicePdfFonts.load();
-    final InvoicePdfPalette palette = InvoicePdfPalette();
-    final String sellerName = InvoicePdfHelpers.str(seller, 'name')
-        .trim()
-        .toUpperCase();
-    final Size wmArea = Size(
-      InvoicePdfLayout.a4Size.width - (InvoicePdfLayout.margin * 2),
-      InvoicePdfLayout.a4Size.height -
-          (InvoicePdfLayout.margin * 2) -
-          InvoicePdfLayout.footerStripH,
-    );
-    final Uint8List? watermarkPng = includeWatermark
-        ? await InvoicePdfWatermark.renderWatermarkPng(
-            companyName: sellerName.isEmpty
-                ? 'ORIGINAL TAX INVOICE'
-                : sellerName,
-            area: wmArea,
-          )
-        : null;
-
-    Rect firstSigBounds = Rect.zero;
-    for (int copyIndex = 0; copyIndex < effectiveCopies.length; copyIndex++) {
-      final PdfPage page = document.pages.add();
-      final Rect pageSigBounds = _renderInvoicePage(
-        page: page,
-        invoice: invoice,
-        items: items,
-        seller: seller,
-        receiver: receiver,
-        consignee: consignee,
-        fonts: fonts,
-        palette: palette,
-        watermarkPng: watermarkPng,
-        copyLabel: effectiveCopies[copyIndex],
-        pageNumber: copyIndex + 1,
-        totalPages: effectiveCopies.length,
-        roundOffToRupee: roundOffToRupee,
+      final InvoicePdfFonts fonts = InvoicePdfFonts.load();
+      final InvoicePdfPalette palette = InvoicePdfPalette();
+      final String sellerName = InvoicePdfHelpers.str(
+        seller,
+        'name',
+      ).trim().toUpperCase();
+      final Size wmArea = Size(
+        InvoicePdfLayout.a4Size.width - (InvoicePdfLayout.margin * 2),
+        InvoicePdfLayout.a4Size.height -
+            (InvoicePdfLayout.margin * 2) -
+            InvoicePdfLayout.footerStripH,
       );
-      if (copyIndex == 0) {
-        firstSigBounds = pageSigBounds;
+      final Uint8List? watermarkPng = includeWatermark
+          ? await InvoicePdfWatermark.renderWatermarkPng(
+              companyName: sellerName.isEmpty
+                  ? 'ORIGINAL TAX INVOICE'
+                  : sellerName,
+              area: wmArea,
+            )
+          : null;
+
+      Rect firstSigBounds = Rect.zero;
+      for (int copyIndex = 0; copyIndex < effectiveCopies.length; copyIndex++) {
+        final PdfPage page = document.pages.add();
+        final Rect pageSigBounds = _renderInvoicePage(
+          page: page,
+          invoice: invoice,
+          items: items,
+          seller: seller,
+          receiver: receiver,
+          consignee: consignee,
+          fonts: fonts,
+          palette: palette,
+          watermarkPng: watermarkPng,
+          copyLabel: effectiveCopies[copyIndex],
+          pageNumber: copyIndex + 1,
+          totalPages: effectiveCopies.length,
+          roundOffToRupee: roundOffToRupee,
+        );
+        if (copyIndex == 0) {
+          firstSigBounds = pageSigBounds;
+        }
       }
+
+      final List<int> rawBytes = await document.save();
+
+      return BuiltInvoicePdf(
+        bytes: Uint8List.fromList(rawBytes),
+        signatureBounds: firstSigBounds,
+        signaturePageIndex: 0,
+      );
+    } finally {
+      document.dispose();
     }
-
-    final List<int> rawBytes = await document.save();
-    document.dispose();
-
-    return BuiltInvoicePdf(
-      bytes: Uint8List.fromList(rawBytes),
-      signatureBounds: firstSigBounds,
-      signaturePageIndex: 0,
-    );
   }
 
   static Rect _renderInvoicePage({
@@ -147,9 +151,10 @@ abstract final class PdfInvoiceBuilder {
     final double docH = clientSize.height - InvoicePdfLayout.footerStripH;
     const double pad = InvoicePdfLayout.pad;
 
-    final String sellerName = InvoicePdfHelpers.str(seller, 'name')
-        .trim()
-        .toUpperCase();
+    final String sellerName = InvoicePdfHelpers.str(
+      seller,
+      'name',
+    ).trim().toUpperCase();
     final String sellerAddress = InvoicePdfHelpers.str(
       seller,
       'address',
@@ -255,8 +260,8 @@ abstract final class PdfInvoiceBuilder {
     final double band2Y = band1Y + band1H;
     final double band3Y = band2Y + band2H;
     final double band4Y = band3Y + band3H;
-    final double tableH =
-        (docH - band4Y - band5H - band6H - hsnH - band7MinH).clamp(76.0, 400.0);
+    final double tableH = (docH - band4Y - band5H - band6H - hsnH - band7MinH)
+        .clamp(76.0, 400.0);
     final double band5Y = band4Y + tableH;
     final double band6Y = band5Y + band5H;
     final double hsnY = band6Y + band6H;
@@ -277,13 +282,19 @@ abstract final class PdfInvoiceBuilder {
       bounds: Rect.fromLTWH(0.5, band6Y + 0.5, w - 1, band6H - 1),
     );
     if (watermarkPng != null) {
-      g.drawImage(PdfBitmap(watermarkPng), Rect.fromLTWH(1, 1, w - 2, docH - 2));
+      g.drawImage(
+        PdfBitmap(watermarkPng),
+        Rect.fromLTWH(1, 1, w - 2, docH - 2),
+      );
     }
     g.drawRectangle(
       brush: palette.blackBrush,
       bounds: Rect.fromLTWH(0, 0, w, 3.0),
     );
-    g.drawRectangle(pen: palette.outerPen, bounds: Rect.fromLTWH(0, 0, w, docH));
+    g.drawRectangle(
+      pen: palette.outerPen,
+      bounds: Rect.fromLTWH(0, 0, w, docH),
+    );
 
     if (hasEInvoice) {
       InvoicePdfHeaderParties.drawEinvoiceStrip(
@@ -392,7 +403,8 @@ abstract final class PdfInvoiceBuilder {
         rows: hsnRows,
         invoice: invoice,
         isIgst: invoice.taxType == 'IGST',
-        stateTaxLabel: IndianStates.isUtWithoutLegislature(invoice.placeOfSupply)
+        stateTaxLabel:
+            IndianStates.isUtWithoutLegislature(invoice.placeOfSupply)
             ? 'UTGST'
             : 'SGST',
         fonts: fonts,

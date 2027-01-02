@@ -18,18 +18,46 @@ final class EditableInvoiceLine {
     this.gstPctText = '',
   });
 
+  /// Linked product master ID, or `null` for custom line items.
   String? productId;
+
+  /// Whether this line is entered manually instead of selected from master.
   bool isCustom;
+
+  /// Whether to save this custom line into the product master on draft save.
   bool saveToMaster = false;
+
+  /// Counter incremented on product re-selection to force field key refresh.
+  int selectionNonce = 0;
+
+  /// Short product name used when formatting custom descriptions.
   String shortName = '';
+
+  /// Optional specs or drawing alteration text for custom descriptions.
   String specs = '';
+
+  /// Purchase order number for this line item.
   String poNo;
+
+  /// Purchase order date (`DD/MM/YYYY`) for this line item.
   String poDate;
+
+  /// Printed line description text.
   String description;
+
+  /// HSN/SAC classification code.
   String hsnCode;
+
+  /// Raw quantity input text parsed as an exact [Decimal].
   String qtyText;
+
+  /// Unit of measurement code (e.g., `NOS`, `KG`).
   String unit;
+
+  /// Raw unit rate input text in rupees.
   String rateText;
+
+  /// Optional per-line GST percentage override text.
   String gstPctText;
 
   /// Combined display description (`Product Name - (Specs)` for custom lines).

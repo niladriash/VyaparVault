@@ -29,22 +29,55 @@ class InvoiceBuilderPartiesCard extends StatelessWidget {
     required this.onPlaceOfSupplyChanged,
   });
 
+  /// Available receiver (`Billed To`) parties.
   final List<PartyRecord> receivers;
+
+  /// Available consignee (`Shipped To`) parties.
   final List<PartyRecord> consignees;
+
+  /// Selected receiver party ID, or `null` when unset.
   final String? receiverId;
+
+  /// Selected consignee party ID, or `null` when unset.
   final String? consigneeId;
+
+  /// Decoded receiver display snapshot.
   final Map<String, Object?>? receiverSnapshot;
+
+  /// Decoded consignee display snapshot.
   final Map<String, Object?>? consigneeSnapshot;
+
+  /// Invoice date input controller (`DD/MM/YYYY`).
   final TextEditingController invDateCtrl;
+
+  /// Delivery challan number input controller.
   final TextEditingController challanNoCtrl;
+
+  /// Delivery challan date input controller.
   final TextEditingController challanDateCtrl;
+
+  /// Vehicle registration number input controller.
   final TextEditingController vehicleNoCtrl;
+
+  /// Supply date and time input controller.
   final TextEditingController supplyDtCtrl;
+
+  /// Selected two-digit GST Place of Supply state code.
   final String placeOfSupply;
+
+  /// Whether inputs are disabled for a finalized (`SIGNED`) invoice.
   final bool isReadOnly;
+
+  /// Callback invoked when the consignee selection changes.
   final ValueChanged<String?> onConsigneeSelected;
+
+  /// Callback invoked when the receiver selection changes.
   final ValueChanged<String?> onReceiverSelected;
+
+  /// Callback invoked when the challan number is manually edited.
   final VoidCallback onChallanEdited;
+
+  /// Callback invoked when the Place of Supply state code changes.
   final ValueChanged<String> onPlaceOfSupplyChanged;
 
   @override

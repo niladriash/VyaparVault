@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/indian_states.dart';
 import '../../../core/constants/railway_divisions.dart';
 
-/// Read-only card displaying all details of a selected Consignee or Receiver
-/// (either live master data on drafts or frozen JSON snapshot on `SIGNED`
-/// invoices).
+/// Read-only card displaying details for a Consignee or Receiver.
+///
+/// Renders live master data on drafts or frozen JSON snapshots on `SIGNED`
+/// invoices.
 class PartyDetailsCard extends StatelessWidget {
   /// Creates a [PartyDetailsCard].
   const PartyDetailsCard({
@@ -15,8 +16,13 @@ class PartyDetailsCard extends StatelessWidget {
     super.key,
   });
 
+  /// Section heading shown at the top of the card.
   final String title;
+
+  /// Decoded party snapshot map, or `null` when no party is selected.
   final Map<String, Object?>? snapshot;
+
+  /// Whether [snapshot] represents an immutable `SIGNED` invoice snapshot.
   final bool isFrozenSnapshot;
 
   String _str(String key) {

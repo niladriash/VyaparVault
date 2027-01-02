@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_brand.dart';
 import '../../workspace/presentation/quick_tour_dialog.dart';
 
-/// In-app User Guide explaining workflows, toggles, optional e-Invoice / DSC,
-/// encrypted backups, Google Drive E2EE sync, and keyboard shortcuts.
+/// In-app user guide covering billing workflows, toggles, and shortcuts.
+///
+/// Explains optional e-Invoice/DSC signing, encrypted backups, Google Drive
+/// E2EE sync, and keyboard shortcuts.
 class UserGuideScreen extends StatelessWidget {
+  /// Creates a [UserGuideScreen].
   const UserGuideScreen({super.key});
 
   @override

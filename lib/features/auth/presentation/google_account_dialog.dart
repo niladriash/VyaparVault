@@ -314,9 +314,10 @@ Future<void> showGooglePasswordResetDialog(
   confirmCtrl.dispose();
 }
 
-/// Settings card allowing Guest users to link Google anytime or linked users
-/// to rotate their Recovery Key / return to offline Guest mode.
+/// Settings card for linking Google, rotating the Recovery Key, or returning
+/// to offline Guest mode.
 class GoogleAccountCard extends ConsumerStatefulWidget {
+  /// Creates a [GoogleAccountCard].
   const GoogleAccountCard({super.key});
 
   @override

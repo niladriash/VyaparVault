@@ -4,17 +4,41 @@ import '../../../core/utils/date_format_utils.dart';
 import '../../../data/models/invoice_record.dart';
 
 /// Filter for NIC e-Invoice IRN status.
-enum EinvoiceFilter { all, pending, generated }
+enum EinvoiceFilter {
+  /// Includes both pending and IRN-generated invoices.
+  all,
+
+  /// Includes only invoices without a recorded IRN.
+  pending,
+
+  /// Includes only invoices with a recorded IRN.
+  generated,
+}
 
 /// Supported sort orders for the invoices list.
 enum InvoiceSort {
+  /// Newest invoice date first.
   dateDesc('Date (Newest)'),
+
+  /// Oldest invoice date first.
   dateAsc('Date (Oldest)'),
+
+  /// Latest financial year first, then newest date.
   fyDesc('FY (Newest)'),
+
+  /// Earliest financial year first, then oldest date.
   fyAsc('FY (Oldest)'),
+
+  /// Railway division code ascending (non-railway last).
   divisionAsc('Railway Division (A–Z)'),
+
+  /// Railway division code descending (non-railway last).
   divisionDesc('Railway Division (Z–A)'),
+
+  /// Invoice number ascending.
   invNoAsc('Invoice No. (A–Z)'),
+
+  /// Highest net amount first.
   amountDesc('Net Amount (High–Low)');
 
   const InvoiceSort(this.label);

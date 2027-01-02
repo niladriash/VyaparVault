@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,8 +22,9 @@ import '../application/invoice_watermark_provider.dart';
 import 'invoice_preview_screen.dart';
 import 'widgets/editable_invoice_line.dart';
 import 'widgets/invoice_builder_charges_card.dart';
+import 'widgets/invoice_builder_controllers.dart';
+import 'widgets/invoice_builder_lines_card.dart';
 import 'widgets/invoice_builder_parties_card.dart';
-import 'widgets/invoice_line_item_card.dart';
 
 /// Invoice Builder screen supporting Draft creation/editing, live GST math,
 /// Consignee default-receiver auto-fill, Custom items + Save to Master, and
@@ -54,25 +56,7 @@ class InvoiceBuilderScreen extends ConsumerStatefulWidget {
 }
 
 class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
-  late final TextEditingController _invDateCtrl;
-  late final TextEditingController _challanNoCtrl;
-  late final TextEditingController _challanDateCtrl;
-  late final TextEditingController _vehicleNoCtrl;
-  late final TextEditingController _supplyDtCtrl;
-  late final TextEditingController _fwdRateCtrl;
-  late final TextEditingController _frtCtrl;
-  late final TextEditingController _gstPctCtrl;
-  late final TextEditingController _packingCtrl;
-  late final TextEditingController _enclosuresCtrl;
-  late final TextEditingController _paymentTermsCtrl;
-  late final TextEditingController _referenceCtrl;
-  late final TextEditingController _dispatchedThroughCtrl;
-  late final TextEditingController _destinationCtrl;
-  late final TextEditingController _deliveryTermsCtrl;
-  late final TextEditingController _irnCtrl;
-  late final TextEditingController _ackNoCtrl;
-  late final TextEditingController _ackDateCtrl;
-  late final TextEditingController _signedQrCtrl;
+  late final InvoiceBuilderControllers _c;
 
   String? _receiverId;
   String? _consigneeId;
@@ -81,6 +65,8 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
   TaxType? _taxTypeOverride;
   late List<EditableInvoiceLine> _lines;
   bool _saving = false;
+  bool _dirty = false;
+  bool _allowPop = false;
   bool _challanManuallyEdited = false;
   String? _errorText;
 
@@ -109,7 +95,7 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
 
   void _syncChallanNoWithInvoicePreview() {
     if (widget.existing == null && !_challanManuallyEdited) {
-      _challanNoCtrl.text = _previewInvoiceNo();
+      _c.challanNo.text = _previewInvoiceNo();
     }
   }
 
@@ -121,57 +107,15 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
     final List<InvoiceItemRecord> seedItems = inv != null
         ? widget.existingItems
         : widget.duplicateFromItems;
-    final String today = DateFormatUtils.todayDdMmYyyy();
 
-    _invDateCtrl = TextEditingController(
-      text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.invDate),
-    );
-    _challanNoCtrl = TextEditingController(
-      text: inv?.challanNo ?? _previewInvoiceNo(),
-    );
     _challanManuallyEdited = inv != null;
-    _challanDateCtrl = TextEditingController(
-      text: inv == null
-          ? today
-          : DateFormatUtils.displayDdMmYyyy(inv.challanDate),
-    );
-    _vehicleNoCtrl = TextEditingController(text: inv?.vehicleNo ?? '');
-    _supplyDtCtrl = TextEditingController(
-      text: inv == null ? today : DateFormatUtils.displayDdMmYyyy(inv.supplyDt),
-    );
     _fwdMode = seed?.fwdMode == 'FLAT' ? FwdMode.flat : FwdMode.perUnit;
-    _fwdRateCtrl = TextEditingController(
-      text: seed == null
-          ? '0.00'
-          : IndianCurrency.paiseToDecimal(seed.fwdRatePaise).toString(),
+    _c = InvoiceBuilderControllers(
+      company: widget.company,
+      inv: inv,
+      seed: seed,
+      initialChallanNo: inv?.challanNo ?? _previewInvoiceNo(),
     );
-    _frtCtrl = TextEditingController(
-      text: seed == null
-          ? '0.00'
-          : IndianCurrency.paiseToDecimal(seed.frtPaise).toString(),
-    );
-    _gstPctCtrl = TextEditingController(
-      text: seed == null ? '18' : IndianCurrency.formatGstBps(seed.gstBps),
-    );
-    _packingCtrl = TextEditingController(text: seed?.packingNote ?? '');
-    _enclosuresCtrl = TextEditingController(
-      text: seed?.enclosures ?? widget.company.defaultEnclosures,
-    );
-    _paymentTermsCtrl = TextEditingController(text: seed?.paymentTerms ?? '');
-    _referenceCtrl = TextEditingController(text: seed?.referenceNoDate ?? '');
-    _dispatchedThroughCtrl = TextEditingController(
-      text: seed?.dispatchedThrough ?? '',
-    );
-    _destinationCtrl = TextEditingController(text: seed?.destination ?? '');
-    _deliveryTermsCtrl = TextEditingController(text: seed?.deliveryTerms ?? '');
-    _irnCtrl = TextEditingController(text: seed?.irn ?? '');
-    _ackNoCtrl = TextEditingController(text: seed?.ackNo ?? '');
-    _ackDateCtrl = TextEditingController(
-      text: seed == null || seed.ackDate.isEmpty
-          ? ''
-          : DateFormatUtils.displayDdMmYyyy(seed.ackDate),
-    );
-    _signedQrCtrl = TextEditingController(text: seed?.signedQrCode ?? '');
     _receiverId = seed?.receiverId;
     _consigneeId = seed?.consigneeId;
     _placeOfSupply = seed?.placeOfSupply ?? widget.company.stateCode;
@@ -191,7 +135,8 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
               hsnCode: item.hsnCode,
               qtyText: item.qtyDecimal,
               unit: item.unit,
-              rateText: IndianCurrency.paiseToDecimal(item.ratePaise).toString(),
+              rateText: IndianCurrency.paiseToDecimal(item.ratePaise)
+                  .toString(),
               gstPctText: item.gstBps == null
                   ? ''
                   : IndianCurrency.formatGstBps(item.gstBps!),
@@ -200,33 +145,39 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         : <EditableInvoiceLine>[
             EditableInvoiceLine(isCustom: widget.products.isEmpty),
           ];
+
+    if (!_isReadOnly) {
+      _c.addDirtyListener(_markDirty);
+    }
+  }
+
+  void _markDirty() {
+    if (!_dirty && !_isReadOnly) {
+      _dirty = true;
+    }
+  }
+
+  Future<void> _confirmDiscard() async {
+    if (await showDiscardInvoiceDraftDialog(context) && mounted) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _resetAllLinesToMaster() {
+    setState(() {
+      if (InvoiceBuilderSaveHelper.resetLinesToMaster(
+        _lines,
+        widget.products,
+      )) {
+        _dirty = true;
+      }
+    });
   }
 
   @override
   void dispose() {
-    for (final TextEditingController ctrl in <TextEditingController>[
-      _invDateCtrl,
-      _challanNoCtrl,
-      _challanDateCtrl,
-      _vehicleNoCtrl,
-      _supplyDtCtrl,
-      _fwdRateCtrl,
-      _frtCtrl,
-      _gstPctCtrl,
-      _packingCtrl,
-      _enclosuresCtrl,
-      _paymentTermsCtrl,
-      _referenceCtrl,
-      _dispatchedThroughCtrl,
-      _destinationCtrl,
-      _deliveryTermsCtrl,
-      _irnCtrl,
-      _ackNoCtrl,
-      _ackDateCtrl,
-      _signedQrCtrl,
-    ]) {
-      ctrl.dispose();
-    }
+    _c.dispose();
     super.dispose();
   }
 
@@ -235,10 +186,10 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         lines: _lines,
         sellerStateCode: widget.company.stateCode,
         placeOfSupply: _placeOfSupply,
-        gstPctText: _gstPctCtrl.text,
+        gstPctText: _c.gstPct.text,
         fwdMode: _fwdMode,
-        fwdRateText: _fwdRateCtrl.text,
-        frtText: _frtCtrl.text,
+        fwdRateText: _c.fwdRate.text,
+        frtText: _c.frt.text,
         taxTypeOverride: _taxTypeOverride,
       );
 
@@ -288,30 +239,32 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         existing: widget.existing,
         receiverId: _receiverId!,
         consigneeId: _consigneeId!,
-        invDate: _invDateCtrl.text.trim(),
-        challanNo: _challanNoCtrl.text.trim(),
-        challanDate: _challanDateCtrl.text.trim(),
-        vehicleNo: _vehicleNoCtrl.text.trim(),
-        supplyDt: _supplyDtCtrl.text.trim(),
+        invDate: _c.invDate.text.trim(),
+        challanNo: _c.challanNo.text.trim(),
+        challanDate: _c.challanDate.text.trim(),
+        vehicleNo: _c.vehicleNo.text.trim(),
+        supplyDt: _c.supplyDt.text.trim(),
         placeOfSupply: _placeOfSupply,
         fwdMode: _fwdMode,
-        fwdRatePaise: InvoiceBuilderSaveHelper.safePaise(_fwdRateCtrl.text),
+        fwdRatePaise: InvoiceBuilderSaveHelper.safePaise(_c.fwdRate.text),
         calc: _calculateLive(),
-        packingNote: _packingCtrl.text.trim(),
-        enclosures: _enclosuresCtrl.text.trim(),
-        paymentTerms: _paymentTermsCtrl.text.trim(),
-        referenceNoDate: _referenceCtrl.text.trim(),
-        dispatchedThrough: _dispatchedThroughCtrl.text.trim(),
-        destination: _destinationCtrl.text.trim(),
-        deliveryTerms: _deliveryTermsCtrl.text.trim(),
-        irn: _irnCtrl.text.trim(),
-        ackNo: _ackNoCtrl.text.trim(),
-        ackDate: _ackDateCtrl.text.trim(),
-        signedQrCode: _signedQrCtrl.text.trim(),
+        packingNote: _c.packing.text.trim(),
+        enclosures: _c.enclosures.text.trim(),
+        paymentTerms: _c.paymentTerms.text.trim(),
+        referenceNoDate: _c.reference.text.trim(),
+        dispatchedThrough: _c.dispatchedThrough.text.trim(),
+        destination: _c.destination.text.trim(),
+        deliveryTerms: _c.deliveryTerms.text.trim(),
+        irn: _c.irn.text.trim(),
+        ackNo: _c.ackNo.text.trim(),
+        ackDate: _c.ackDate.text.trim(),
+        signedQrCode: _c.signedQr.text.trim(),
         lines: _lines,
       );
       ref.read(dataRevisionProvider.notifier).bump();
       if (mounted) {
+        _dirty = false;
+        _allowPop = true;
         Navigator.of(context).pop(saved);
       }
     } finally {
@@ -380,175 +333,191 @@ class _InvoiceBuilderScreenState extends ConsumerState<InvoiceBuilderScreen> {
         .where((PartyRecord p) => p.role != PartyRole.receiver)
         .toList(growable: false);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isReadOnly
-              ? 'Invoice ${widget.existing!.invNo} (SIGNED - Read Only)'
-              : widget.existing == null
-              ? (widget.duplicateFrom != null
-                    ? 'New Invoice Draft (Copy)'
-                    : 'New Invoice Draft')
-              : 'Edit Draft ${widget.existing!.invNo}',
-        ),
-        actions: <Widget>[
-          if (widget.existing != null) ...<Widget>[
-            IconButton(
-              tooltip: 'Download PDF',
-              icon: const Icon(Icons.download_outlined),
-              onPressed: _downloadExisting,
-            ),
-            IconButton(
-              tooltip: 'Preview PDF',
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              onPressed: _previewExisting,
-            ),
-          ],
+    final int mismatchedCount = _isReadOnly
+        ? 0
+        : InvoiceBuilderSaveHelper.countMismatchedMasterLines(
+            _lines,
+            widget.products,
+          );
+
+    return PopScope<Object?>(
+      canPop: _isReadOnly || !_dirty || _allowPop,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
           if (!_isReadOnly)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _saveDraft,
-                icon: const Icon(Icons.save_outlined),
-                label: const Text('Save Draft'),
-              ),
+            const SingleActivator(LogicalKeyboardKey.keyS, control: true): () {
+              if (!_saving) _saveDraft();
+            },
+          if (widget.existing != null)
+            const SingleActivator(LogicalKeyboardKey.keyP, control: true):
+                _previewExisting,
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              _isReadOnly
+                  ? 'Invoice ${widget.existing!.invNo} (SIGNED - Read Only)'
+                  : widget.existing == null
+                  ? (widget.duplicateFrom != null
+                        ? 'New Invoice Draft (Copy)'
+                        : 'New Invoice Draft')
+                  : 'Edit Draft ${widget.existing!.invNo}',
             ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: <Widget>[
-          if (_errorText != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _errorText!,
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
-              ),
-            ),
-          InvoiceBuilderPartiesCard(
-            receivers: receivers,
-            consignees: consignees,
-            receiverId: _receiverId,
-            consigneeId: _consigneeId,
-            receiverSnapshot: InvoiceBuilderSaveHelper.resolvePartySnapshot(
-              isReadOnly: _isReadOnly,
-              partyId: _receiverId,
-              frozenJson: widget.existing?.receiverSnapshotJson,
-              parties: widget.parties,
-            ),
-            consigneeSnapshot: InvoiceBuilderSaveHelper.resolvePartySnapshot(
-              isReadOnly: _isReadOnly,
-              partyId: _consigneeId,
-              frozenJson: widget.existing?.consigneeSnapshotJson,
-              parties: widget.parties,
-            ),
-            invDateCtrl: _invDateCtrl,
-            challanNoCtrl: _challanNoCtrl,
-            challanDateCtrl: _challanDateCtrl,
-            vehicleNoCtrl: _vehicleNoCtrl,
-            supplyDtCtrl: _supplyDtCtrl,
-            placeOfSupply: _placeOfSupply,
-            isReadOnly: _isReadOnly,
-            onConsigneeSelected: _onConsigneeSelected,
-            onReceiverSelected: (String? id) => setState(() {
-              _receiverId = id;
-              _syncChallanNoWithInvoicePreview();
-            }),
-            onChallanEdited: () => _challanManuallyEdited = true,
-            onPlaceOfSupplyChanged: (String v) =>
-                setState(() => _placeOfSupply = v),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Text('Line Items', style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      if (!_isReadOnly)
-                        TextButton.icon(
-                          onPressed: () =>
-                              setState(() => _lines.add(EditableInvoiceLine())),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add Line'),
-                        ),
-                    ],
+            actions: <Widget>[
+              if (widget.existing != null) ...<Widget>[
+                IconButton(
+                  tooltip: 'Download PDF',
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: _downloadExisting,
+                ),
+                IconButton(
+                  tooltip: 'Preview PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: _previewExisting,
+                ),
+              ],
+              if (!_isReadOnly)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : _saveDraft,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Save Draft'),
                   ),
-                  const SizedBox(height: 8),
-                  for (int i = 0; i < _lines.length; i++)
-                    InvoiceLineItemCard(
-                      index: i,
-                      line: _lines[i],
-                      amountPaise: calc.lineAmountsPaise[i],
-                      products: widget.products,
-                      isReadOnly: _isReadOnly,
-                      canRemove: _lines.length > 1,
-                      defaultGstHint: _gstPctCtrl.text.trim(),
-                      onChanged: () => setState(() {}),
-                      onRemove: () => setState(() => _lines.removeAt(i)),
-                      onProductSelected: (ProductRecord prod) {
-                        setState(() {
-                          _lines[i]
-                            ..productId = prod.id
-                            ..shortName = prod.shortName
-                            ..specs = prod.specs
-                            ..description = prod.displayName
-                            ..hsnCode = prod.hsnCode
-                            ..unit = prod.defaultUnit
-                            ..rateText = IndianCurrency.paiseToDecimal(
-                              prod.defaultRatePaise,
-                            ).toString()
-                            ..gstPctText = IndianCurrency.formatGstBps(
-                              prod.defaultGstBps,
-                            );
-                          if (i == 0 || _gstPctCtrl.text.trim().isEmpty) {
-                            _gstPctCtrl.text = IndianCurrency.formatGstBps(
-                              prod.defaultGstBps,
-                            );
-                          }
-                          if (prod.defaultFwdPaise > 0) {
-                            _fwdRateCtrl.text = IndianCurrency.paiseToDecimal(
-                              prod.defaultFwdPaise,
-                            ).toString();
-                          }
-                        });
-                      },
+                ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(20),
+            children: <Widget>[
+              if (_errorText != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    _errorText!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.error,
                     ),
-                ],
+                  ),
+                ),
+              InvoiceBuilderPartiesCard(
+                receivers: receivers,
+                consignees: consignees,
+                receiverId: _receiverId,
+                consigneeId: _consigneeId,
+                receiverSnapshot: InvoiceBuilderSaveHelper.resolvePartySnapshot(
+                  isReadOnly: _isReadOnly,
+                  partyId: _receiverId,
+                  frozenJson: widget.existing?.receiverSnapshotJson,
+                  parties: widget.parties,
+                ),
+                consigneeSnapshot:
+                    InvoiceBuilderSaveHelper.resolvePartySnapshot(
+                      isReadOnly: _isReadOnly,
+                      partyId: _consigneeId,
+                      frozenJson: widget.existing?.consigneeSnapshotJson,
+                      parties: widget.parties,
+                    ),
+                invDateCtrl: _c.invDate,
+                challanNoCtrl: _c.challanNo,
+                challanDateCtrl: _c.challanDate,
+                vehicleNoCtrl: _c.vehicleNo,
+                supplyDtCtrl: _c.supplyDt,
+                placeOfSupply: _placeOfSupply,
+                isReadOnly: _isReadOnly,
+                onConsigneeSelected: _onConsigneeSelected,
+                onReceiverSelected: (String? id) => setState(() {
+                  _receiverId = id;
+                  _syncChallanNoWithInvoicePreview();
+                }),
+                onChallanEdited: () => _challanManuallyEdited = true,
+                onPlaceOfSupplyChanged: (String v) =>
+                    setState(() => _placeOfSupply = v),
               ),
-            ),
+              const SizedBox(height: 16),
+              InvoiceBuilderLinesCard(
+                lines: _lines,
+                lineAmountsPaise: calc.lineAmountsPaise,
+                products: widget.products,
+                isReadOnly: _isReadOnly,
+                mismatchedCount: mismatchedCount,
+                defaultGstHint: _c.gstPct.text.trim(),
+                onResetAllToMaster: _resetAllLinesToMaster,
+                onAddLine: () => setState(() {
+                  _dirty = true;
+                  _lines.add(EditableInvoiceLine());
+                }),
+                onChanged: () => setState(_markDirty),
+                onRemoveLine: (int i) => setState(() {
+                  _dirty = true;
+                  _lines.removeAt(i);
+                }),
+                onProductSelected: (int i, ProductRecord prod) {
+                  setState(() {
+                    _dirty = true;
+                    _lines[i]
+                      ..productId = prod.id
+                      ..selectionNonce += 1
+                      ..shortName = prod.shortName
+                      ..specs = prod.specs
+                      ..description = prod.displayName
+                      ..hsnCode = prod.hsnCode
+                      ..unit = prod.defaultUnit
+                      ..rateText = IndianCurrency.paiseToDecimal(
+                        prod.defaultRatePaise,
+                      ).toString()
+                      ..gstPctText = IndianCurrency.formatGstBps(
+                        prod.defaultGstBps,
+                      );
+                    if (i == 0 || _c.gstPct.text.trim().isEmpty) {
+                      _c.gstPct.text = IndianCurrency.formatGstBps(
+                        prod.defaultGstBps,
+                      );
+                    }
+                    if (prod.defaultFwdPaise > 0) {
+                      _c.fwdRate.text = IndianCurrency.paiseToDecimal(
+                        prod.defaultFwdPaise,
+                      ).toString();
+                    }
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
+              InvoiceBuilderChargesCard(
+                calc: calc,
+                fwdMode: _fwdMode,
+                taxTypeOverride: _taxTypeOverride,
+                fwdRateCtrl: _c.fwdRate,
+                frtCtrl: _c.frt,
+                gstPctCtrl: _c.gstPct,
+                packingCtrl: _c.packing,
+                enclosuresCtrl: _c.enclosures,
+                paymentTermsCtrl: _c.paymentTerms,
+                referenceCtrl: _c.reference,
+                dispatchedThroughCtrl: _c.dispatchedThrough,
+                destinationCtrl: _c.destination,
+                deliveryTermsCtrl: _c.deliveryTerms,
+                irnCtrl: _c.irn,
+                ackNoCtrl: _c.ackNo,
+                ackDateCtrl: _c.ackDate,
+                signedQrCtrl: _c.signedQr,
+                isReadOnly: _isReadOnly,
+                onFwdModeChanged: (FwdMode m) => setState(() {
+                  _dirty = true;
+                  _fwdMode = m;
+                }),
+                onTaxTypeOverrideChanged: (TaxType? t) => setState(() {
+                  _dirty = true;
+                  _taxTypeOverride = t;
+                }),
+                onRecalculate: () => setState(_markDirty),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          InvoiceBuilderChargesCard(
-            calc: calc,
-            fwdMode: _fwdMode,
-            taxTypeOverride: _taxTypeOverride,
-            fwdRateCtrl: _fwdRateCtrl,
-            frtCtrl: _frtCtrl,
-            gstPctCtrl: _gstPctCtrl,
-            packingCtrl: _packingCtrl,
-            enclosuresCtrl: _enclosuresCtrl,
-            paymentTermsCtrl: _paymentTermsCtrl,
-            referenceCtrl: _referenceCtrl,
-            dispatchedThroughCtrl: _dispatchedThroughCtrl,
-            destinationCtrl: _destinationCtrl,
-            deliveryTermsCtrl: _deliveryTermsCtrl,
-            irnCtrl: _irnCtrl,
-            ackNoCtrl: _ackNoCtrl,
-            ackDateCtrl: _ackDateCtrl,
-            signedQrCtrl: _signedQrCtrl,
-            isReadOnly: _isReadOnly,
-            onFwdModeChanged: (FwdMode m) => setState(() => _fwdMode = m),
-            onTaxTypeOverrideChanged: (TaxType? t) =>
-                setState(() => _taxTypeOverride = t),
-            onRecalculate: () => setState(() {}),
-          ),
-        ],
+        ),
       ),
     );
   }

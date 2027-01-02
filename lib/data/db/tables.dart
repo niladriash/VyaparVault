@@ -4,18 +4,30 @@
 /// Every business table includes `id` (UUIDv7 TEXT PK), `updated_at_utc`,
 /// `sync_version`, `origin_device_id`, and `deleted_at_utc`.
 abstract final class DbTables {
+  /// Table name for local device metadata and UI preferences.
   static const String deviceMeta = 'device_meta';
+  /// Table name for authentication hashes, lockouts, and wrapped keys.
   static const String authConfig = 'auth_config';
+  /// Table name for seller company profiles and invoice series counters.
   static const String companies = 'companies';
+  /// Table name for receiver and consignee party master records.
   static const String parties = 'parties';
+  /// Table name for product catalog master records.
   static const String products = 'products';
+  /// Table name for GST invoice headers and frozen party snapshots.
   static const String invoices = 'invoices';
+  /// Table name for invoice line items.
   static const String invoiceItems = 'invoice_items';
+  /// Table name for mutable NIC e-Invoice / e-Way Bill overlay metadata.
   static const String invoiceEinvoiceMeta = 'invoice_einvoice_meta';
+  /// Table name for append-only hash-chained audit logs.
   static const String auditLogs = 'audit_logs';
+  /// Table name for pending E2EE sync delta entries.
   static const String syncOutbox = 'sync_outbox';
+  /// Table name for signed PDF blob sync tracking records.
   static const String blobManifest = 'blob_manifest';
 
+  /// Ordered `CREATE TABLE` and `CREATE INDEX` statements for schema setup.
   static const List<String> createStatements = <String>[
     '''
 CREATE TABLE IF NOT EXISTS device_meta (

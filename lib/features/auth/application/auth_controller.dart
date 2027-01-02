@@ -12,7 +12,19 @@ import '../../../services/google/google_oauth_service.dart';
 import '../../../services/sync/google_drive_sync_provider.dart';
 
 /// High-level authentication gate states.
-enum AuthStatus { loading, setupRequired, locked, unlocked }
+enum AuthStatus {
+  /// Checking persisted authentication configuration on startup.
+  loading,
+
+  /// First-run master password setup is required before unlocking.
+  setupRequired,
+
+  /// Vault is configured and locked pending authentication.
+  locked,
+
+  /// Vault is unlocked with an active in-memory DEK.
+  unlocked,
+}
 
 /// Immutable authentication UI state exposed by [AuthController].
 final class AuthUiState {
@@ -30,25 +42,42 @@ final class AuthUiState {
     this.pendingQuickTour = false,
   });
 
+  /// Current authentication gate state.
   final AuthStatus status;
+
+  /// Whether an async auth or recovery operation is in progress.
   final bool isBusy;
+
+  /// User-facing validation or authentication error message, if any.
   final String? errorMessage;
+
+  /// Epoch millisecond timestamp until which login is locked out, if any.
   final int? lockedUntilUtcMs;
+
+  /// Idle auto-lock timeout in minutes.
   final int idleTimeoutMins;
+
+  /// Linked Google account email address, or `null` in Guest mode.
   final String? googleEmail;
+
+  /// Whether the vault operates in offline Guest mode without Google link.
   final bool isGuestMode;
+
+  /// Whether an encrypted Google Recovery Key envelope is enrolled.
   final bool hasRecoveryEnvelope;
 
   /// One-time in-memory Recovery Key shown immediately after Google Sign-Up.
+  ///
   /// Never persisted to disk or logged.
   final String? pendingRecoveryKey;
 
-  /// Set `true` only after genuine first-run setup so [QuickTourDialog] shows
-  /// automatically once when the user first installs the application.
+  /// Whether the first-run Quick Tour should display automatically once.
   final bool pendingQuickTour;
 
+  /// Whether a Google account email is currently linked.
   bool get hasGoogleAccount => googleEmail != null && googleEmail!.isNotEmpty;
 
+  /// Returns a copy with the specified fields updated or explicitly cleared.
   AuthUiState copyWith({
     AuthStatus? status,
     bool? isBusy,

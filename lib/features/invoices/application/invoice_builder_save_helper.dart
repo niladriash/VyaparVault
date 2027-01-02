@@ -247,4 +247,49 @@ abstract final class InvoiceBuilderSaveHelper {
       items: itemInputs,
     );
   }
+
+  /// Counts non-custom lines whose description differs from master [products].
+  static int countMismatchedMasterLines(
+    List<EditableInvoiceLine> lines,
+    List<ProductRecord> products,
+  ) {
+    int count = 0;
+    for (final EditableInvoiceLine line in lines) {
+      if (line.isCustom || line.productId == null) continue;
+      for (final ProductRecord p in products) {
+        if (p.id == line.productId) {
+          if (line.description.trim() != p.displayName.trim()) count++;
+          break;
+        }
+      }
+    }
+    return count;
+  }
+
+  /// Resets mismatched non-custom [lines] to their master `Product Name - (Specs)`.
+  ///
+  /// Returns whether any line was modified.
+  static bool resetLinesToMaster(
+    List<EditableInvoiceLine> lines,
+    List<ProductRecord> products,
+  ) {
+    bool changed = false;
+    for (final EditableInvoiceLine line in lines) {
+      if (line.isCustom || line.productId == null) continue;
+      for (final ProductRecord p in products) {
+        if (p.id == line.productId) {
+          if (line.description.trim() != p.displayName.trim()) {
+            line
+              ..selectionNonce += 1
+              ..shortName = p.shortName
+              ..specs = p.specs
+              ..description = p.displayName;
+            changed = true;
+          }
+          break;
+        }
+      }
+    }
+    return changed;
+  }
 }

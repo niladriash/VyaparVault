@@ -15,8 +15,13 @@ class InvoicePreviewScreen extends StatelessWidget {
     super.key,
   });
 
+  /// App bar title for the preview screen.
   final String title;
+
+  /// Raw PDF document bytes rendered by [PdfPreview].
   final Uint8List pdfBytes;
+
+  /// Suggested file name used for downloading and printing.
   final String fileName;
 
   @override

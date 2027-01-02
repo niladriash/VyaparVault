@@ -36,25 +36,64 @@ class InvoicesFilterBar extends ConsumerWidget {
     required this.onClearAllFilters,
   });
 
+  /// Controller for the invoice search text field.
   final TextEditingController searchCtrl;
+
+  /// Current raw search query string.
   final String searchQuery;
+
+  /// Distinct financial years available in the loaded invoice list.
   final List<String> fys;
+
+  /// Active financial year filter, or `null` for all years.
   final String? effectiveFy;
+
+  /// Distinct railway division codes available for filtering.
   final List<String> divisions;
+
+  /// Active railway division filter, or `null` for all divisions.
   final String? effectiveDivision;
+
+  /// Current sort order applied to the list.
   final InvoiceSort sort;
+
+  /// Active invoice status filter (`DRAFT` / `SIGNED`), or `null` for all.
   final InvoiceStatus? statusFilter;
+
+  /// Active e-Invoice IRN status filter.
   final EinvoiceFilter einvoiceFilter;
+
+  /// Whether optional e-Invoice (`>₹5 Cr`) controls are visible.
   final bool einvoiceEnabled;
+
+  /// Invoices matching the active filters, used for summary totals.
   final List<InvoiceRecord> filteredInvoices;
+
+  /// Callback invoked when the search query changes.
   final ValueChanged<String> onSearchChanged;
+
+  /// Callback invoked when the search input is cleared.
   final VoidCallback onClearSearch;
+
+  /// Callback invoked when the financial year dropdown changes.
   final ValueChanged<String?> onFyChanged;
+
+  /// Callback invoked when the railway division dropdown changes.
   final ValueChanged<String?> onDivisionChanged;
+
+  /// Callback invoked when the sort dropdown changes.
   final ValueChanged<InvoiceSort> onSortChanged;
+
+  /// Callback invoked when a status filter chip is selected.
   final ValueChanged<InvoiceStatus?> onStatusChanged;
+
+  /// Callback invoked when an e-Invoice filter chip changes.
   final ValueChanged<EinvoiceFilter> onEinvoiceFilterChanged;
+
+  /// Callback invoked after the e-Invoice mode toggle changes.
   final ValueChanged<bool> onEinvoiceModeChanged;
+
+  /// Callback invoked to reset all active search and filter criteria.
   final VoidCallback onClearAllFilters;
 
   @override

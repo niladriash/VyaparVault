@@ -109,8 +109,12 @@ flutter::EncodableValue ListCertificates() {
     if (CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO,
                             &cert->pCertInfo->SubjectPublicKeyInfo, 0, nullptr, nullptr, &spki_len)) {
       spki_der.resize(spki_len);
-      CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO,
-                          &cert->pCertInfo->SubjectPublicKeyInfo, 0, nullptr, spki_der.data(), &spki_len);
+      if (!CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO,
+                               &cert->pCertInfo->SubjectPublicKeyInfo, 0, nullptr, spki_der.data(), &spki_len)) {
+        spki_der.clear();
+      } else {
+        spki_der.resize(spki_len);
+      }
     }
 
     std::vector<uint8_t> cert_der(cert->pbCertEncoded, cert->pbCertEncoded + cert->cbCertEncoded);
@@ -130,8 +134,9 @@ flutter::EncodableValue ListCertificates() {
         flutter::EncodableValue(BytesToHex(serial_be.data(), static_cast<DWORD>(serial_be.size())));
     item[flutter::EncodableValue("notAfterMs")] =
         flutter::EncodableValue(FileTimeToUnixMs(cert->pCertInfo->NotAfter));
+    const char* alg_oid = cert->pCertInfo->SubjectPublicKeyInfo.Algorithm.pszObjId;
     item[flutter::EncodableValue("keyAlgOid")] =
-        flutter::EncodableValue(std::string(cert->pCertInfo->SubjectPublicKeyInfo.Algorithm.pszObjId));
+        flutter::EncodableValue(std::string(alg_oid ? alg_oid : ""));
     item[flutter::EncodableValue("certDer")] = flutter::EncodableValue(cert_der);
     item[flutter::EncodableValue("spkiDer")] = flutter::EncodableValue(spki_der);
     list.push_back(flutter::EncodableValue(item));
@@ -313,12 +318,35 @@ bool CopyFileToClipboardDrop(const std::string& utf8_path) {
 
 }  // namespace
 
-DscCngBridge::DscCngBridge(flutter::BinaryMessenger* messenger) {
+DscCngBridge::DscCngBridge(flutter::BinaryMessenger* messenger, HWND hwnd)
+    : state_(std::make_shared<SharedState>()) {
+  state_->hwnd = hwnd;
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "gst_billing/dsc", &flutter::StandardMethodCodec::GetInstance());
 
   channel_->SetMethodCallHandler(
       [this](const auto& call, auto result) { HandleMethodCall(call, std::move(result)); });
+}
+
+DscCngBridge::~DscCngBridge() {
+  state_->alive.store(false, std::memory_order_release);
+  std::lock_guard<std::mutex> lock(state_->mutex);
+  std::queue<std::function<void()>> empty;
+  state_->pending.swap(empty);
+  state_->hwnd = nullptr;
+}
+
+void DscCngBridge::DrainPendingResults() {
+  std::queue<std::function<void()>> local;
+  {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    local.swap(state_->pending);
+  }
+  while (!local.empty()) {
+    auto fn = std::move(local.front());
+    local.pop();
+    if (fn) fn();
+  }
 }
 
 void DscCngBridge::HandleMethodCall(
@@ -351,19 +379,41 @@ void DscCngBridge::HandleMethodCall(
       return;
     }
 
-    // Run blocking hardware PIN / signing call off the UI thread.
+    // Run blocking hardware PIN / signing call off the UI thread, then marshal
+    // MethodResult completion back onto the Flutter platform thread.
     std::string thumb_copy = *thumb;
     std::vector<uint8_t> digest_copy = *digest;
     auto shared_result = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
+    auto state = state_;
     std::thread([thumb_copy = std::move(thumb_copy),
                  digest_copy = std::move(digest_copy),
-                 shared_result = std::move(shared_result)]() {
+                 shared_result = std::move(shared_result),
+                 state = std::move(state)]() mutable {
       std::vector<uint8_t> sig;
       std::string err;
-      if (SignDigestWithToken(thumb_copy, digest_copy, sig, err)) {
-        shared_result->Success(flutter::EncodableValue(sig));
-      } else {
-        shared_result->Error("SIGN_FAILED", err);
+      const bool ok = SignDigestWithToken(thumb_copy, digest_copy, sig, err);
+      if (!digest_copy.empty()) {
+        SecureZeroMemory(digest_copy.data(), digest_copy.size());
+      }
+      HWND target = nullptr;
+      {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (!state->alive.load(std::memory_order_acquire)) {
+          return;
+        }
+        state->pending.push(
+            [ok, sig = std::move(sig), err = std::move(err),
+             shared_result = std::move(shared_result)]() mutable {
+              if (ok) {
+                shared_result->Success(flutter::EncodableValue(sig));
+              } else {
+                shared_result->Error("SIGN_FAILED", err);
+              }
+            });
+        target = state->hwnd;
+      }
+      if (target) {
+        PostMessageW(target, DscCngBridge::kWmDscResult, 0, 0);
       }
     }).detach();
     return;
@@ -381,6 +431,9 @@ void DscCngBridge::HandleMethodCall(
       result->Success(flutter::EncodableValue(out));
     } else {
       result->Error("DPAPI_FAILED", "Windows DPAPI operation failed.");
+    }
+    if (!out.empty()) {
+      SecureZeroMemory(out.data(), out.size());
     }
     return;
   }

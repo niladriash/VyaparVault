@@ -5,13 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_brand.dart';
 
-/// Minimal, informative Credits & Open-Source Licenses card with verified
-/// GitHub links and clipboard fallback.
+/// Credits and open-source licenses card with verified GitHub links.
+///
+/// Falls back to copying allowlisted URLs to the clipboard when the browser
+/// cannot be launched.
 class CreditsCard extends StatelessWidget {
   /// Creates a [CreditsCard].
   const CreditsCard({super.key});
 
+  /// Official public GitHub repository URL.
   static const String repoUrl = 'https://github.com/niladriash/VyaparVault';
+
+  /// GitHub Releases page URL for manual installer downloads.
   static const String releasesUrl =
       'https://github.com/niladriash/VyaparVault/releases';
 

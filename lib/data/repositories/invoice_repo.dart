@@ -12,34 +12,12 @@ import '../models/party_record.dart';
 import 'audit_repo.dart';
 import 'company_repo.dart';
 import 'invoice_einvoice_meta_repo.dart';
+import 'invoice_repo_items.dart';
 import 'invoice_repo_mapper.dart';
+
+export 'invoice_repo_items.dart' show InvoiceItemDraftInput;
 import 'party_repo.dart';
 import 'sync_outbox_repo.dart';
-
-/// Input payload describing a single line item when saving a draft invoice.
-final class InvoiceItemDraftInput {
-  const InvoiceItemDraftInput({
-    this.productId,
-    this.orderNoDate = '',
-    required this.description,
-    required this.hsnCode,
-    required this.qtyDecimal,
-    required this.unit,
-    required this.ratePaise,
-    required this.amountPaise,
-    this.gstBps,
-  });
-
-  final String? productId;
-  final String orderNoDate;
-  final String description;
-  final String hsnCode;
-  final String qtyDecimal;
-  final String unit;
-  final int ratePaise;
-  final int amountPaise;
-  final int? gstBps;
-}
 
 /// Repository managing draft creation, frozen master snapshots, signing, and
 /// strict immutability of `SIGNED` invoices.
@@ -536,53 +514,11 @@ class InvoiceRepo {
     required String originDeviceId,
     required int timestamp,
     required List<InvoiceItemDraftInput> items,
-  }) async {
-    final List<InvoiceItemRecord> saved = <InvoiceItemRecord>[];
-    for (int i = 0; i < items.length; i++) {
-      final InvoiceItemDraftInput item = items[i];
-      final InvoiceItemRecord record = InvoiceItemRecord(
-        id: UuidV7.generate(),
-        updatedAtUtc: timestamp,
-        syncVersion: 1,
-        originDeviceId: originDeviceId,
-        invoiceId: invoiceId,
-        slNo: i + 1,
-        productId: item.productId,
-        orderNoDate: item.orderNoDate,
-        description: item.description,
-        hsnCode: item.hsnCode,
-        qtyDecimal: item.qtyDecimal,
-        unit: item.unit,
-        ratePaise: item.ratePaise,
-        amountPaise: item.amountPaise,
-        gstBps: item.gstBps,
-      );
-      await _db.customInsert(
-        'INSERT INTO invoice_items ('
-        'id, updated_at_utc, sync_version, origin_device_id, deleted_at_utc, '
-        'invoice_id, sl_no, product_id, order_no_date, description, hsn_code, '
-        'qty_decimal, unit, rate_paise, amount_paise, gst_bps'
-        ') VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        variables: <Variable<Object>>[
-          Variable.withString(record.id),
-          Variable.withInt(record.updatedAtUtc),
-          Variable.withInt(record.syncVersion),
-          Variable.withString(record.originDeviceId),
-          Variable.withString(record.invoiceId),
-          Variable.withInt(record.slNo),
-          Variable<String>(record.productId),
-          Variable.withString(record.orderNoDate),
-          Variable.withString(record.description),
-          Variable.withString(record.hsnCode),
-          Variable.withString(record.qtyDecimal),
-          Variable.withString(record.unit),
-          Variable.withInt(record.ratePaise),
-          Variable.withInt(record.amountPaise),
-          Variable<int>(record.gstBps),
-        ],
-      );
-      saved.add(record);
-    }
-    return saved;
-  }
+  }) => insertInvoiceItems(
+    db: _db,
+    invoiceId: invoiceId,
+    originDeviceId: originDeviceId,
+    timestamp: timestamp,
+    items: items,
+  );
 }

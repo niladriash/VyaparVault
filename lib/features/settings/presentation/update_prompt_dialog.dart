@@ -23,14 +23,22 @@ class UpdatePromptDialog extends StatefulWidget {
     super.key,
   });
 
+  /// Release metadata and installer assets to present to the user.
   final ReleaseInfo release;
+
+  /// Service used to download, verify, and launch the installer.
   final UpdateService updateService;
 
-  /// Optional override invoked right after launching the installer (defaults to
-  /// `exit(0)` on Windows so Inno Setup upgrades without mutex conflicts).
+  /// Optional callback invoked right after launching the installer.
+  ///
+  /// Defaults to exiting the process on Windows so Inno Setup upgrades without
+  /// single-instance mutex conflicts.
   final VoidCallback? onExitApp;
 
-  /// Shows the update prompt dialog.
+  /// Shows the modal prompt for [release] using [updateService].
+  ///
+  /// If provided, [onExitApp] overrides the default Windows process exit after
+  /// launching the installer.
   static Future<void> show(
     BuildContext context, {
     required ReleaseInfo release,

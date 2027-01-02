@@ -88,308 +88,325 @@ abstract final class PdfLetterBuilder {
         : null;
 
     final PdfDocument doc = PdfDocument();
-    doc.pageSettings
-      ..size = LetterPdfLayout.a4Size
-      ..margins.all = LetterPdfLayout.margin;
+    try {
+      doc.pageSettings
+        ..size = LetterPdfLayout.a4Size
+        ..margins.all = LetterPdfLayout.margin;
 
-    final bool isModern = input.template == LetterTemplate.modern;
-    final List<PdfPage> pages = <PdfPage>[];
-    double firstHeaderBottomY = 0;
+      final bool isModern = input.template == LetterTemplate.modern;
+      final List<PdfPage> pages = <PdfPage>[];
+      double firstHeaderBottomY = 0;
 
-    PdfPage addLetterPage({required bool isFirst}) {
-      final PdfPage page = doc.pages.add();
-      pages.add(page);
-      final PdfGraphics g = page.graphics;
-      final Size size = page.getClientSize();
-      if (isFirst) {
-        firstHeaderBottomY = isModern
-            ? LetterPdfTemplates.drawModernMasthead(
-                g,
-                size.width,
-                co,
-                fonts,
-                palette,
-              )
-            : LetterPdfTemplates.drawProfessionalMasthead(
-                g,
-                size.width,
-                co,
-                fonts,
-                palette,
-              );
-      } else {
-        if (isModern) {
-          g.drawRectangle(
-            brush: palette.blackBrush,
-            bounds: Rect.fromLTWH(0, 0, size.width, 2.0),
-          );
-          g.drawString(
-            sellerUpper,
-            fonts.smallBold,
-            brush: palette.blackBrush,
-            bounds: Rect.fromLTWH(0, 7, size.width * 0.62, 12),
-          );
-          final String contMeta = <String>[
-            if (input.refNo.trim().isNotEmpty) 'Ref: ${input.refNo.trim()}',
-            displayDate,
-          ].join('  •  ');
-          g.drawString(
-            contMeta,
-            fonts.footer,
-            brush: palette.mutedBrush,
-            bounds: Rect.fromLTWH(size.width * 0.62, 8, size.width * 0.38, 12),
-            format: PdfStringFormat(alignment: PdfTextAlignment.right),
-          );
-          g.drawLine(
-            palette.lightPen,
-            const Offset(0, 22),
-            Offset(size.width, 22),
-          );
+      PdfPage addLetterPage({required bool isFirst}) {
+        final PdfPage page = doc.pages.add();
+        pages.add(page);
+        final PdfGraphics g = page.graphics;
+        final Size size = page.getClientSize();
+        if (isFirst) {
+          firstHeaderBottomY = isModern
+              ? LetterPdfTemplates.drawModernMasthead(
+                  g,
+                  size.width,
+                  co,
+                  fonts,
+                  palette,
+                )
+              : LetterPdfTemplates.drawProfessionalMasthead(
+                  g,
+                  size.width,
+                  co,
+                  fonts,
+                  palette,
+                );
         } else {
-          g.drawString(
-            sellerUpper,
-            fonts.smallBold,
-            brush: palette.mutedBrush,
-            bounds: Rect.fromLTWH(0, 0, size.width * 0.7, 14),
-          );
-          g.drawLine(
-            PdfPen(LetterPdfPalette.black, width: 0.6),
-            const Offset(0, 15),
-            Offset(size.width, 15),
+          if (isModern) {
+            g.drawRectangle(
+              brush: palette.blackBrush,
+              bounds: Rect.fromLTWH(0, 0, size.width, 2.0),
+            );
+            g.drawString(
+              sellerUpper,
+              fonts.smallBold,
+              brush: palette.blackBrush,
+              bounds: Rect.fromLTWH(0, 7, size.width * 0.62, 12),
+            );
+            final String contMeta = <String>[
+              if (input.refNo.trim().isNotEmpty) 'Ref: ${input.refNo.trim()}',
+              displayDate,
+            ].join('  •  ');
+            g.drawString(
+              contMeta,
+              fonts.footer,
+              brush: palette.mutedBrush,
+              bounds: Rect.fromLTWH(
+                size.width * 0.62,
+                8,
+                size.width * 0.38,
+                12,
+              ),
+              format: PdfStringFormat(alignment: PdfTextAlignment.right),
+            );
+            g.drawLine(
+              palette.lightPen,
+              const Offset(0, 22),
+              Offset(size.width, 22),
+            );
+          } else {
+            g.drawString(
+              sellerUpper,
+              fonts.smallBold,
+              brush: palette.mutedBrush,
+              bounds: Rect.fromLTWH(0, 0, size.width * 0.7, 14),
+            );
+            g.drawLine(
+              PdfPen(LetterPdfPalette.black, width: 0.6),
+              const Offset(0, 15),
+              Offset(size.width, 15),
+            );
+          }
+        }
+        if (watermarkPng != null) {
+          g.drawImage(
+            PdfBitmap(watermarkPng),
+            Rect.fromLTWH(
+              0,
+              0,
+              size.width,
+              size.height - LetterPdfLayout.footerH,
+            ),
           );
         }
+        return page;
       }
-      if (watermarkPng != null) {
-        g.drawImage(
-          PdfBitmap(watermarkPng),
-          Rect.fromLTWH(
-            0,
-            0,
-            size.width,
-            size.height - LetterPdfLayout.footerH,
-          ),
+
+      PdfPage page = addLetterPage(isFirst: true);
+      PdfGraphics g = page.graphics;
+      final Size clientSize = page.getClientSize();
+      final double w = clientSize.width;
+      final double maxBodyY = clientSize.height - LetterPdfLayout.footerH - 10;
+
+      double y = isModern
+          ? LetterPdfTemplates.drawModernIntroBlocks(
+              g: g,
+              startY: firstHeaderBottomY + 12,
+              width: w,
+              refNo: input.refNo,
+              displayDate: displayDate,
+              recipientBlock: input.recipientBlock,
+              subject: input.subject,
+              fonts: fonts,
+              palette: palette,
+            )
+          : LetterPdfTemplates.drawProfessionalIntroBlocks(
+              g: g,
+              startY: firstHeaderBottomY + 12,
+              width: w,
+              refNo: input.refNo,
+              displayDate: displayDate,
+              recipientBlock: input.recipientBlock,
+              subject: input.subject,
+              fonts: fonts,
+              palette: palette,
+            );
+
+      final List<LetterBlock> blocks = RichTextParser.parse(input.body);
+      for (final LetterBlock block in blocks) {
+        if (block.kind == LetterBlockKind.spacer) {
+          y += 9;
+          continue;
+        }
+
+        final bool isList =
+            block.kind == LetterBlockKind.bullet ||
+            block.kind == LetterBlockKind.numbered;
+        final double indent = isList ? 20.0 : 0.0;
+        final double textW = w - indent;
+        final double blockH = LetterPdfRichText.measureBlockHeight(
+          block,
+          textW,
+          fonts,
         );
-      }
-      return page;
-    }
 
-    PdfPage page = addLetterPage(isFirst: true);
-    PdfGraphics g = page.graphics;
-    final Size clientSize = page.getClientSize();
-    final double w = clientSize.width;
-    final double maxBodyY = clientSize.height - LetterPdfLayout.footerH - 10;
+        if (y + blockH > maxBodyY && y > 60) {
+          page = addLetterPage(isFirst: false);
+          g = page.graphics;
+          y = 34;
+        }
 
-    double y = isModern
-        ? LetterPdfTemplates.drawModernIntroBlocks(
-            g: g,
-            startY: firstHeaderBottomY + 12,
-            width: w,
-            refNo: input.refNo,
-            displayDate: displayDate,
-            recipientBlock: input.recipientBlock,
-            subject: input.subject,
-            fonts: fonts,
-            palette: palette,
-          )
-        : LetterPdfTemplates.drawProfessionalIntroBlocks(
-            g: g,
-            startY: firstHeaderBottomY + 12,
-            width: w,
-            refNo: input.refNo,
-            displayDate: displayDate,
-            recipientBlock: input.recipientBlock,
-            subject: input.subject,
-            fonts: fonts,
-            palette: palette,
+        if (block.kind == LetterBlockKind.bullet) {
+          if (isModern) {
+            g.drawRectangle(
+              brush: palette.blackBrush,
+              bounds: Rect.fromLTWH(6, y + 4.2, 3.2, 3.2),
+            );
+          } else {
+            g.drawString(
+              '•',
+              fonts.bodyBold,
+              brush: palette.blackBrush,
+              bounds: Rect.fromLTWH(4, y, 14, 15),
+            );
+          }
+        } else if (block.kind == LetterBlockKind.numbered) {
+          g.drawString(
+            block.listPrefix,
+            fonts.smallBold,
+            brush: palette.blackBrush,
+            bounds: Rect.fromLTWH(2, y + 1.0, 15, 14),
           );
+        }
 
-    final List<LetterBlock> blocks = RichTextParser.parse(input.body);
-    for (final LetterBlock block in blocks) {
-      if (block.kind == LetterBlockKind.spacer) {
-        y += 9;
-        continue;
+        final double startY = y;
+        y = LetterPdfRichText.drawRichBlock(
+          g,
+          block: block,
+          x: indent,
+          y: y,
+          maxWidth: textW,
+          fonts: fonts,
+          brush: block.kind == LetterBlockKind.heading
+              ? palette.blackBrush
+              : palette.bodyBrush,
+          lineGap: block.kind == LetterBlockKind.heading ? 3.5 : 3.2,
+        );
+
+        if (isModern && block.kind == LetterBlockKind.heading && y > startY) {
+          g.drawLine(palette.lightPen, Offset(0, y - 1.5), Offset(w, y - 1.5));
+          y += 6;
+        } else {
+          y += isList ? 3.5 : 4.5;
+        }
       }
 
-      final bool isList =
-          block.kind == LetterBlockKind.bullet ||
-          block.kind == LetterBlockKind.numbered;
-      final double indent = isList ? 20.0 : 0.0;
-      final double textW = w - indent;
-      final double blockH = LetterPdfRichText.measureBlockHeight(
-        block,
-        textW,
-        fonts,
-      );
-
-      if (y + blockH > maxBodyY && y > 60) {
+      const double closingBlockH = 134.0;
+      if (y + closingBlockH > maxBodyY) {
         page = addLetterPage(isFirst: false);
         g = page.graphics;
-        y = 34;
+        y = 38;
+      } else {
+        y += 22;
       }
 
-      if (block.kind == LetterBlockKind.bullet) {
+      if (isModern) {
+        g.drawLine(palette.lightPen, Offset(0, y), Offset(w, y));
+        y += 14;
+      }
+
+      const double sigBoxW = LetterPdfLayout.sigBoxW;
+      const double sigBoxH = LetterPdfLayout.sigBoxH;
+      final double sigColLeft = w - sigBoxW;
+      g.drawString(
+        'Yours faithfully,',
+        fonts.small,
+        brush: palette.mutedBrush,
+        bounds: Rect.fromLTWH(sigColLeft, y, sigBoxW, 12),
+        format: PdfStringFormat(alignment: PdfTextAlignment.center),
+      );
+      y += 13;
+
+      final double forH = LetterPdfHelpers.measureHeight(
+        'For $sellerUpper',
+        fonts.smallBold,
+        sigBoxW,
+      ).clamp(12.0, 26.0);
+      g.drawString(
+        'For $sellerUpper',
+        fonts.smallBold,
+        brush: palette.blackBrush,
+        bounds: Rect.fromLTWH(sigColLeft, y, sigBoxW, forH),
+        format: PdfStringFormat(alignment: PdfTextAlignment.center),
+      );
+
+      final double sigTop = y + forH + 5;
+      final Rect sigBounds = Rect.fromLTWH(
+        sigColLeft,
+        sigTop,
+        sigBoxW,
+        sigBoxH,
+      );
+      g.drawRectangle(
+        brush: isModern ? palette.softBrush : null,
+        pen: palette.dashPen,
+        bounds: sigBounds,
+      );
+      g.drawString(
+        co.signatoryTitle.trim().isEmpty
+            ? 'AUTHORISED SIGNATORY'
+            : co.signatoryTitle.trim(),
+        fonts.label,
+        brush: palette.blackBrush,
+        bounds: Rect.fromLTWH(sigColLeft, sigBounds.bottom + 6, sigBoxW, 12),
+        format: PdfStringFormat(alignment: PdfTextAlignment.center),
+      );
+
+      if (input.enclosures.trim().isNotEmpty) {
+        final double enclW = w - sigBoxW - 24;
         if (isModern) {
-          g.drawRectangle(
-            brush: palette.blackBrush,
-            bounds: Rect.fromLTWH(6, y + 4.2, 3.2, 3.2),
+          g.drawString(
+            'ENCLOSURES',
+            fonts.label,
+            brush: palette.mutedBrush,
+            bounds: Rect.fromLTWH(0, sigTop + 14, enclW, 9),
+          );
+          g.drawString(
+            input.enclosures.trim(),
+            fonts.smallBold,
+            brush: palette.darkBrush,
+            bounds: Rect.fromLTWH(0, sigTop + 24, enclW, 38),
           );
         } else {
           g.drawString(
-            '•',
-            fonts.bodyBold,
-            brush: palette.blackBrush,
-            bounds: Rect.fromLTWH(4, y, 14, 15),
+            'Encl: ${input.enclosures.trim()}',
+            fonts.smallBold,
+            brush: palette.darkBrush,
+            bounds: Rect.fromLTWH(0, sigBounds.bottom - 14, enclW, 26),
           );
         }
-      } else if (block.kind == LetterBlockKind.numbered) {
-        g.drawString(
-          block.listPrefix,
-          fonts.smallBold,
-          brush: palette.blackBrush,
-          bounds: Rect.fromLTWH(2, y + 1.0, 15, 14),
+      }
+
+      final int totalPages = pages.length;
+      for (int i = 0; i < totalPages; i++) {
+        final PdfPage pItem = pages[i];
+        final Size ps = pItem.getClientSize();
+        final PdfGraphics pg = pItem.graphics;
+        final double fy = ps.height - 12;
+        pg.drawLine(
+          palette.lightPen,
+          Offset(0, fy - 5),
+          Offset(ps.width, fy - 5),
         );
-      }
-
-      final double startY = y;
-      y = LetterPdfRichText.drawRichBlock(
-        g,
-        block: block,
-        x: indent,
-        y: y,
-        maxWidth: textW,
-        fonts: fonts,
-        brush: block.kind == LetterBlockKind.heading
-            ? palette.blackBrush
-            : palette.bodyBrush,
-        lineGap: block.kind == LetterBlockKind.heading ? 3.5 : 3.2,
-      );
-
-      if (isModern && block.kind == LetterBlockKind.heading && y > startY) {
-        g.drawLine(palette.lightPen, Offset(0, y - 1.5), Offset(w, y - 1.5));
-        y += 6;
-      } else {
-        y += isList ? 3.5 : 4.5;
-      }
-    }
-
-    const double closingBlockH = 134.0;
-    if (y + closingBlockH > maxBodyY) {
-      page = addLetterPage(isFirst: false);
-      g = page.graphics;
-      y = 38;
-    } else {
-      y += 22;
-    }
-
-    if (isModern) {
-      g.drawLine(palette.lightPen, Offset(0, y), Offset(w, y));
-      y += 14;
-    }
-
-    const double sigBoxW = LetterPdfLayout.sigBoxW;
-    const double sigBoxH = LetterPdfLayout.sigBoxH;
-    final double sigColLeft = w - sigBoxW;
-    g.drawString(
-      'Yours faithfully,',
-      fonts.small,
-      brush: palette.mutedBrush,
-      bounds: Rect.fromLTWH(sigColLeft, y, sigBoxW, 12),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-    y += 13;
-
-    final double forH = LetterPdfHelpers.measureHeight(
-      'For $sellerUpper',
-      fonts.smallBold,
-      sigBoxW,
-    ).clamp(12.0, 26.0);
-    g.drawString(
-      'For $sellerUpper',
-      fonts.smallBold,
-      brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(sigColLeft, y, sigBoxW, forH),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-
-    final double sigTop = y + forH + 5;
-    final Rect sigBounds = Rect.fromLTWH(sigColLeft, sigTop, sigBoxW, sigBoxH);
-    g.drawRectangle(
-      brush: isModern ? palette.softBrush : null,
-      pen: palette.dashPen,
-      bounds: sigBounds,
-    );
-    g.drawString(
-      co.signatoryTitle.trim().isEmpty
-          ? 'AUTHORISED SIGNATORY'
-          : co.signatoryTitle.trim(),
-      fonts.label,
-      brush: palette.blackBrush,
-      bounds: Rect.fromLTWH(sigColLeft, sigBounds.bottom + 6, sigBoxW, 12),
-      format: PdfStringFormat(alignment: PdfTextAlignment.center),
-    );
-
-    if (input.enclosures.trim().isNotEmpty) {
-      final double enclW = w - sigBoxW - 24;
-      if (isModern) {
-        g.drawString(
-          'ENCLOSURES',
-          fonts.label,
+        final String footerLeft = <String>[
+          co.name.trim(),
+          if (co.gstin.trim().isNotEmpty) 'GSTIN: ${co.gstin.trim()}',
+          '${co.stateName} (${co.stateCode})',
+        ].join('  •  ');
+        pg.drawString(
+          footerLeft,
+          fonts.footer,
           brush: palette.mutedBrush,
-          bounds: Rect.fromLTWH(0, sigTop + 14, enclW, 9),
+          bounds: Rect.fromLTWH(0, fy, ps.width * 0.78, 12),
         );
-        g.drawString(
-          input.enclosures.trim(),
-          fonts.smallBold,
+        pg.drawString(
+          'Page ${i + 1} of $totalPages',
+          fonts.footerBold,
           brush: palette.darkBrush,
-          bounds: Rect.fromLTWH(0, sigTop + 24, enclW, 38),
-        );
-      } else {
-        g.drawString(
-          'Encl: ${input.enclosures.trim()}',
-          fonts.smallBold,
-          brush: palette.darkBrush,
-          bounds: Rect.fromLTWH(0, sigBounds.bottom - 14, enclW, 26),
+          bounds: Rect.fromLTWH(ps.width * 0.78, fy, ps.width * 0.22, 12),
+          format: PdfStringFormat(alignment: PdfTextAlignment.right),
         );
       }
-    }
 
-    final int totalPages = pages.length;
-    for (int i = 0; i < totalPages; i++) {
-      final PdfPage pItem = pages[i];
-      final Size ps = pItem.getClientSize();
-      final PdfGraphics pg = pItem.graphics;
-      final double fy = ps.height - 12;
-      pg.drawLine(palette.lightPen, Offset(0, fy - 5), Offset(ps.width, fy - 5));
-      final String footerLeft = <String>[
-        co.name.trim(),
-        if (co.gstin.trim().isNotEmpty) 'GSTIN: ${co.gstin.trim()}',
-        '${co.stateName} (${co.stateCode})',
-      ].join('  •  ');
-      pg.drawString(
-        footerLeft,
-        fonts.footer,
-        brush: palette.mutedBrush,
-        bounds: Rect.fromLTWH(0, fy, ps.width * 0.78, 12),
+      final int sigPageIdx = pages.length - 1;
+      final List<int> bytes = await doc.save();
+
+      return BuiltLetterPdf(
+        bytes: Uint8List.fromList(bytes),
+        signatureBounds: sigBounds,
+        signaturePageIndex: sigPageIdx,
+        pageCount: totalPages,
       );
-      pg.drawString(
-        'Page ${i + 1} of $totalPages',
-        fonts.footerBold,
-        brush: palette.darkBrush,
-        bounds: Rect.fromLTWH(ps.width * 0.78, fy, ps.width * 0.22, 12),
-        format: PdfStringFormat(alignment: PdfTextAlignment.right),
-      );
+    } finally {
+      doc.dispose();
     }
-
-    final int sigPageIdx = pages.length - 1;
-    final List<int> bytes = await doc.save();
-    doc.dispose();
-
-    return BuiltLetterPdf(
-      bytes: Uint8List.fromList(bytes),
-      signatureBounds: sigBounds,
-      signaturePageIndex: sigPageIdx,
-      pageCount: totalPages,
-    );
   }
 
   /// Signs a [BuiltLetterPdf] using an eMudhra USB DSC certificate via the
